@@ -1,0 +1,484 @@
+; assembly to test asm and vm
+; should print only 0
+
+.data
+
+decl w0, w1, w2
+arr msg 49, 49, 49, 49, 49, 48, 48, 48, 48, 48, 48, 10, 0
+
+.text
+
+; zer
+    mov 9 w0
+    zer w0
+    osp w0 31
+; inc
+    mov -1 w0
+    inc w0
+    osp w0 31
+; dec
+    mov 1 w0
+    dec w0
+    osp w0 31
+; neg
+    mov 5 w0
+    mov 7 w1
+    neg w0 w1
+    sub w1 -5 w1
+    osp w1 31
+    sub w0 5 w0
+    osp w0 31
+    mov 5 w0
+    mov 7 w1
+    neg w0 w0
+    sub w0 -5 w0
+    osp w0 31
+    mov 5 w0
+    mov 7 w1
+    neg 5 w1
+    sub w1 -5 w1
+    osp w1 31
+; add
+    mov 5 w0
+    mov 7 w1
+    add w0 w1 w2
+    sub w2 12 w2
+    osp w2 31
+    sub w0 5 w0
+    osp w0 31
+    sub w1 7 w1
+    osp w1 31
+    mov 5 w0
+    mov 7 w1
+    add w0 w1 w0
+    sub w0 12 w0
+    osp w0 31
+    mov 5 w0
+    mov 7 w1
+    add w0 w1 w1
+    sub w1 12 w1
+    osp w1 31
+    mov 5 w0
+    mov 7 w1
+    add w1 w1 w1
+    sub w1 14 w1
+    osp w1 31
+    mov 5 w0
+    mov 7 w1
+    add w0 w0 w2
+    sub w2 10 w2
+    osp w2 31
+    sub w0 5 w0
+    osp w0 31
+    mov 5 w0
+    mov 7 w1
+    add w0 w0 w0
+    sub w0 10 w0
+    osp w0 31
+    mov 5 w0
+    mov 7 w1
+    add w0 -3 w2
+    sub w2 2 w2
+    osp w2 31
+    mov 5 w0
+    mov 7 w1
+    add 3 w0 w2
+    sub w2 8 w2
+    osp w2 31
+    mov -5 w0
+    mov -7 w1
+    add w0 w1 w2
+    sub w2 -12 w2
+    osp w2 31
+    mov 32767 w0
+    mov 7 w1
+    add w0 1 w2
+    sub w2 -32768 w2
+    osp w2 31
+; sub
+    mov 5 w0
+    mov 7 w1
+    sub w0 w1 w2
+    sub w2 -2 w2
+    osp w2 31
+    sub w0 5 w0
+    osp w0 31
+    sub w1 7 w1
+    osp w1 31
+    mov 5 w0
+    mov 7 w1
+    sub w0 w1 w0
+    sub w0 -2 w0
+    osp w0 31
+    mov 5 w0
+    mov 7 w1
+    sub w0 w1 w1
+    sub w1 -2 w1
+    osp w1 31
+    mov 5 w0
+    mov 7 w1
+    sub w1 w1 w1
+    sub w1 0 w1
+    osp w1 31
+    mov 5 w0
+    mov 7 w1
+    sub w0 3 w2
+    sub w2 2 w2
+    osp w2 31
+    mov 5 w0
+    mov 7 w1
+    sub 3 w0 w2
+    sub w2 -2 w2
+    osp w2 31
+; mul
+    mov 6 w0
+    mov 7 w1
+    mul w0 w1 w2
+    sub w2 42 w2
+    osp w2 31
+    sub w0 6 w0
+    osp w0 31
+    sub w1 7 w1
+    osp w1 31
+    mov 6 w0
+    mov 7 w1
+    mul w0 w1 w0
+    sub w0 42 w0
+    osp w0 31
+    mov 6 w0
+    mov 7 w1
+    mul w0 w1 w1
+    sub w1 42 w1
+    osp w1 31
+    mov 6 w0
+    mov 7 w1
+    mul w1 w1 w1
+    sub w1 49 w1
+    osp w1 31
+    mov 6 w0
+    mov 7 w1
+    mul w1 w1 w2
+    sub w2 49 w2
+    osp w2 31
+    sub w1 7 w1
+    osp w1 31
+    mov -6 w0
+    mov 7 w1
+    mul w0 w1 w2
+    sub w2 -42 w2
+    osp w2 31
+    sub w0 -6 w0
+    osp w0 31
+    sub w1 7 w1
+    osp w1 31
+    mov -6 w0
+    mov 7 w1
+    mul w1 w0 w2
+    sub w2 -42 w2
+    osp w2 31
+    mov -6 w0
+    mov -7 w1
+    mul w0 w1 w2
+    sub w2 42 w2
+    osp w2 31
+    mov -6 w0
+    mov -7 w1
+    mul w0 w1 w1
+    sub w1 42 w1
+    osp w1 31
+    mov 0 w0
+    mov 7 w1
+    mul w0 w1 w2
+    sub w2 0 w2
+    osp w2 31
+    mov 0 w0
+    mov 7 w1
+    mul w1 w0 w2
+    sub w2 0 w2
+    osp w2 31
+    mov 6 w0
+    mov 7 w1
+    mul 4 w1 w1
+    sub w1 28 w1
+    osp w1 31
+    mov 6 w0
+    mov 7 w1
+    mul w0 4 w2
+    sub w2 24 w2
+    osp w2 31
+; div
+    mov 42 w0
+    mov 5 w1
+    div w0 w1 w2
+    sub w2 8 w2
+    osp w2 31
+    sub w0 42 w0
+    osp w0 31
+    sub w1 5 w1
+    osp w1 31
+    mov 42 w0
+    mov 5 w1
+    div w0 w1 w0
+    sub w0 8 w0
+    osp w0 31
+    mov 42 w0
+    mov 5 w1
+    div w0 w1 w1
+    sub w1 8 w1
+    osp w1 31
+    mov -42 w0
+    mov 5 w1
+    div w0 w1 w2
+    sub w2 -8 w2
+    osp w2 31
+    mov 42 w0
+    mov -5 w1
+    div w0 w1 w2
+    sub w2 -8 w2
+    osp w2 31
+    mov -42 w0
+    mov -5 w1
+    div w0 w1 w2
+    sub w2 8 w2
+    osp w2 31
+    mov 9 w0
+    mov 9 w1
+    div w0 w0 w0
+    sub w0 1 w0
+    osp w0 31
+    mov 0 w0
+    mov 5 w1
+    div w0 w1 w2
+    sub w2 0 w2
+    osp w2 31
+    mov 4 w0
+    mov 5 w1
+    div w0 w1 w2
+    sub w2 0 w2
+    osp w2 31
+    mov 42 w0
+    mov 5 w1
+    div w0 5 w2
+    sub w2 8 w2
+    osp w2 31
+    mov 42 w0
+    mov 5 w1
+    div 100 w1 w2
+    sub w2 20 w2
+    osp w2 31
+; mod
+    mov 43 w0
+    mov 5 w1
+    mod w0 w1 w2
+    sub w2 3 w2
+    osp w2 31
+    sub w0 43 w0
+    osp w0 31
+    sub w1 5 w1
+    osp w1 31
+    mov 43 w0
+    mov 5 w1
+    mod w0 w1 w0
+    sub w0 3 w0
+    osp w0 31
+    mov 43 w0
+    mov 5 w1
+    mod w0 w1 w1
+    sub w1 3 w1
+    osp w1 31
+    mov -43 w0
+    mov 5 w1
+    mod w0 w1 w2
+    sub w2 -3 w2
+    osp w2 31
+    mov 43 w0
+    mov -5 w1
+    mod w0 w1 w2
+    sub w2 3 w2
+    osp w2 31
+    mov -43 w0
+    mov -5 w1
+    mod w0 w1 w2
+    sub w2 -3 w2
+    osp w2 31
+    mov 9 w0
+    mov 9 w1
+    mod w0 w0 w0
+    sub w0 0 w0
+    osp w0 31
+    mov 4 w0
+    mov 5 w1
+    mod w0 w1 w2
+    sub w2 4 w2
+    osp w2 31
+    mov 0 w0
+    mov 5 w1
+    mod w0 w1 w2
+    sub w2 0 w2
+    osp w2 31
+; jmp 
+    jmp @jmp1
+    osp 1 31
+    $jmp1 osp 0 31
+; jle
+    zer w0
+    jle w0 @jle1
+    osp 1 31
+    $jle1 osp 0 31
+    mov -10 w0
+    jle w0 @jle2
+    osp 1 31
+    $jle2 osp 0 31
+    mov 10 w0
+    jle w0 @jle3
+    osp 0 31
+    jmp @jle4
+    $jle3 osp 1 31
+    $jle4
+; jlz
+    mov -10 w0
+    jlz w0 @jlz1
+    osp 1 31
+    $jlz1 osp 0 31
+    mov 0 w0
+    jlz w0 @jlz2
+    osp 0 31
+    jmp @jlz3
+    $jlz2 osp 1 31
+    $jlz3 
+    mov 10 w0
+    jlz w0 @jlz4
+    osp 0 31
+    jmp @jlz5
+    $jlz4 osp 1 31
+    $jlz5 
+; jez
+    mov 0 w0
+    jez w0 @jez1
+    osp 1 31
+    jmp @jez1_e
+    $jez1
+    osp 0 31
+    $jez1_e
+    mov 1 w0
+    jez w0 @jez2
+    osp 0 31
+    jmp @jez2_e
+    $jez2
+    osp 1 31
+    $jez2_e
+    mov -1 w0
+    jez w0 @jez3
+    osp 0 31
+    jmp @jez3_e
+    $jez3
+    osp 1 31
+    $jez3_e
+    mov 32767 w0
+    jez w0 @jez4
+    osp 0 31
+    jmp @jez4_e
+    $jez4
+    osp 1 31
+    $jez4_e
+    mov -32768 w0
+    jez w0 @jez5
+    osp 0 31
+    jmp @jez5_e
+    $jez5
+    osp 1 31
+    $jez5_e
+    mov 2 w0
+    jez w0 @jez6
+    osp 0 31
+    jmp @jez6_e
+    $jez6
+    osp 1 31
+    $jez6_e
+    mov -2 w0
+    jez w0 @jez7
+    osp 0 31
+    jmp @jez8
+    $jez7
+    osp 1 31
+    $jez8
+; jge
+    mov 10 w0
+    jge w0 @jge1
+    osp 1 31
+    $jge1 osp 0 31
+    mov 0 w0
+    jge w0 @jge2
+    osp 1 31
+    $jge2 osp 0 31
+    mov -10 w0
+    jge w0 @jge3
+    osp 0 31
+    jmp @jge4
+    $jge3 osp 1 31
+    $jge4 
+; jgz
+    mov 10 w0
+    jgz w0 @jgz1
+    osp 1 31
+    $jgz1 osp 0 31
+    mov -10 w0
+    jgz w0 @jgz2
+    osp 0 31
+    jmp @jgz3
+    $jgz2 osp 1 31
+    $jgz3 
+    mov 0 w0
+    jgz w0 @jgz4
+    osp 0 31
+    jmp @jgz5
+    $jgz4 osp 1 31
+    $jgz5 
+; sjp / ljp
+    sjp @sljp1 w0
+    osp 0 31
+    ljp w0
+    osp 1 31
+    $sljp1
+    osp 0 31
+; mov
+    mov 0 w0
+    osp w0 31
+; adr
+    adr w0 w1
+    sub w1 11 w1
+    osp w1 31
+; dwt / drd
+    zer w1
+    mov msg w0
+    $write_loop 
+    dwt 48 w0
+    inc w0
+    inc w1
+    sub w1 5 w2
+    jge w2 @read_loop
+    jmp @write_loop
+    mov msg w0
+    $read_loop 
+    drd w0 w1
+    jle w1 @end
+    osp w1 32
+    inc w0
+    jmp @read_loop
+    $end 
+; isp / osp
+    osp 1 1
+    isp 1 w0
+    osp w0 31
+    osp 0 31
+; ivp / ovp
+    osp 1 1
+    mov 1 w1
+    ivp w1 w0
+    osp w0 31
+    mov 31 w1
+    mov 0 w0
+    ovp w0 w1
+; hlt
+    hlt
+    osp 1 31

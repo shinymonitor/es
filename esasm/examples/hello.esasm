@@ -1,0 +1,17 @@
+; simple hello world
+
+.data
+
+def i 0
+arr msg 72, 69, 76, 76, 79, 32, 87, 79, 82, 76, 68, 10, 0
+
+.text
+
+$loop 
+    drd msg i
+    jle i @end
+    osp i 32
+    inc msg
+    jmp @loop
+$end 
+    hlt

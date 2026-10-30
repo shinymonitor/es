@@ -1,0 +1,30 @@
+.data
+decl r0, r1, r2, r3
+decl a0, a1, a2, a3
+alloc call_stack 10
+def call_stack_ptr 0
+
+.text
+
+jmp @main
+
+$add_function
+    add a0 a1 a2
+    dec call_stack_ptr
+    add call_stack call_stack_ptr r0
+    drd r0 r1
+    ljp r1
+$main
+    mov 34 a0
+    mov 33 a1
+
+    add call_stack call_stack_ptr r0
+    sjp @ret r1
+    dwt r1 r0
+    inc call_stack_ptr
+    jmp @add_function
+    $ret
+
+    osp a2 31
+
+    hlt

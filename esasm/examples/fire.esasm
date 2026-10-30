@@ -1,0 +1,123 @@
+; doom fire
+
+.data
+
+def SCREEN_WIDTH 256
+def SCREEN_HEIGHT 256
+def n_pixels 65536
+alloc frame 65536
+
+def seed 255
+def decay 2
+
+decl i, x, y, from, to, random, temp, pixel, close, key, oc, total_frames
+
+.text
+
+; seed bottom row
+sub n_pixels SCREEN_WIDTH i
+$seed_loop
+    add frame i temp
+    dwt seed temp
+inc i
+sub i n_pixels temp
+jlz temp @seed_loop
+
+; set rng mask
+osp 4 2
+
+$main
+    zer from
+    $loop
+        ; pixel = frame[from]
+        add frame from temp
+        drd temp pixel
+
+        ; random = one of [0,1,2,3]
+        isp 2 random
+
+        ; to = from - SCREEN_WIDTH - random + 2
+        sub from SCREEN_WIDTH to
+        sub to random to
+        add to 2 to
+
+        ; buffer overflow gaurd and left and right screen clipping
+        ; slow but safe version: if to-(y-1)*SCREEN_WIDTH<0 or y*SCREEN_WIDTH-to<0: continue
+        ; faster but unsafe: if to<0: continue
+
+        jlz to @skip_pixel
+
+        ; original algorithm is this V but 64x64 or 128x128 is too small so i increase the decay rate
+        ; pixel -= (random & 1) which means pixel-=1 if random==1 or 3
+        ; my version: pixel-=decay if random!=0 or 2
+
+        jez random @write_pixel
+        sub random 2 random
+        jez random @write_pixel
+        sub pixel decay pixel
+
+        ; clamp pixel to 0
+        jle pixel @clamp_pixel
+        jmp @write_pixel
+        $clamp_pixel
+        zer pixel
+
+        ; frame[to]=pixel
+        $write_pixel
+        add frame to temp
+        dwt pixel temp
+
+    $skip_pixel
+    inc from
+    sub from n_pixels temp
+    jlz temp @loop
+
+    ; if key pressed change fire color
+    osp 1 1
+    isp 1 key
+    zer oc
+    sub key 1 key
+    jlz key @skip_oc
+    mov 255 oc
+    $skip_oc
+
+    ; render
+    zer i
+    zer y
+    $render_loop_y
+        zer x
+        $render_loop_x
+            ; pixel = frame[i]
+            add frame i temp
+            drd temp pixel
+
+            ; screen (x, y, pixel, oc, pixel)
+            osp x 0
+            osp y 0
+            osp pixel 0
+            osp 0 0
+            osp oc 0
+        inc i
+        inc x
+        sub x SCREEN_WIDTH temp
+        jlz temp @render_loop_x
+    inc y
+    sub y SCREEN_HEIGHT temp
+    jlz temp @render_loop_y
+
+    ; update screen
+    isp 0 temp
+
+    ; check exit
+    isp 1 close
+    sub close 2 close
+    jez close @end
+
+    ; count frames
+    inc total_frames
+
+jmp @main
+
+$end
+    osp total_frames 31
+    hlt
