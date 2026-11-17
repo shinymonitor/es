@@ -8,7 +8,7 @@
 #include "esvm.h"
 
 int main(int argc, char **argv) {
-    if (argc < 2) {fprintf(stderr, "Usage: %s <program.sq>\n", argv[0]); return 1;}
+    if (argc < 2) {fprintf(stderr, "Usage: %s <program.es>\n", argv[0]); return 1;}
     FILE* program_file = fopen(argv[1], "rb");
     if (!program_file) {perror("fopen"); return 1;}
     if (fseek(program_file, 0, SEEK_END) != 0) { perror("fseek"); fclose(program_file); return 1; }
@@ -32,7 +32,7 @@ int main(int argc, char **argv) {
         size_t exec_count = 0;
     #endif
 
-    printf("PROGRAM SIZE: %d\n\n", memory_len);
+    printf("PROGRAM SIZE: %"ES_UWORD_FMT"\n\n", memory_len);
 
     ES_UWORD pc = 0;
     while (ES_run(&pc, memory, memory_len)) {
@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
 
     #ifdef ESVM_GET_IPS
         double clocks = (((double)(clock() - start))/CLOCKS_PER_SEC);
-        printf("\n%d MIPS\n", (uint16_t)((((double)exec_count)/clocks)/1000000));
+        printf("\n%zu MIPS\n", (size_t)((((double)exec_count)/clocks)/1000000));
     #endif
 
     ESVM_cleanup();

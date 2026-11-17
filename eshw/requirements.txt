@@ -1,0 +1,4 @@
+# eshost.py: pip install -r requirements.txt
+pyserial>=3.0
+# tkinter (screen and keyboard, ports 0 and 1) comes with Python and cannot be installed with pip;
+# some Linux distributions package it separately: python3-tkinter (Fedora), python3-tk (Debian, Ubuntu)

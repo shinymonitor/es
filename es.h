@@ -1,4 +1,4 @@
-// es4.h  Evolved Subleq, 4-operand ("S4X")
+// es.h  Evolved Subleq
 //
 //   a b c d      c = a - b ;  if (c <= 0) goto d ; else pc += 4
 //
@@ -6,12 +6,13 @@
 //   b == SENT : output.  out(c, mem[a]).
 //   d == SENT : halt, only on a taken branch (c <= 0) of a normal instruction. The write to c happens first.
 
-#ifndef ES4_H_
-#define ES4_H_
+#ifndef ES_H_
+#define ES_H_
 
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <inttypes.h>
 
 #define ES_DEF static inline
 
@@ -23,10 +24,18 @@
 #define ES_SWORD int16_t
 #define ES_UWORD uint16_t
 #define ES_UWORD_MAX UINT16_MAX
+#define ES_SWORD_MIN INT16_MIN
+#define ES_SWORD_MAX INT16_MAX
+#define ES_SWORD_FMT PRId16
+#define ES_UWORD_FMT PRIu16
 #elif ES_WORD_SIZE == 32
 #define ES_SWORD int32_t
 #define ES_UWORD uint32_t
 #define ES_UWORD_MAX UINT32_MAX
+#define ES_SWORD_MIN INT32_MIN
+#define ES_SWORD_MAX INT32_MAX
+#define ES_SWORD_FMT PRId32
+#define ES_UWORD_FMT PRIu32
 #else
 #error "UNSUPPORTED ES_WORD_SIZE"
 #endif
@@ -65,7 +74,7 @@ ES_DEF bool ES_run(ES_UWORD* pc, ES_SWORD* memory, size_t memory_len) {
     } 
     else {
         ES_CHECK(a < memory_len && b < memory_len && c < memory_len);
-        memory[c] = memory[a] - memory[b];
+        memory[c] = (ES_SWORD)((ES_UWORD)memory[a] - (ES_UWORD)memory[b]);
         if (memory[c] <= 0) {
             if (d == ES_SENTINEL) return false;
             *pc = d; return true;
@@ -75,10 +84,12 @@ ES_DEF bool ES_run(ES_UWORD* pc, ES_SWORD* memory, size_t memory_len) {
     return true;
 }
 
+#undef ES_CHECK
+
 #ifdef ES_NO_IO
 ES_DEF ES_SWORD ES_input(ES_UWORD port) { (void)port; return 0; }
 ES_DEF void ES_output(ES_UWORD port, ES_SWORD data) { (void)port; (void)data; }
 #endif
 
 #endif // ES_IMPLEMENTATION
-#endif // ES4_H_
+#endif // ES_H_

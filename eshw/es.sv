@@ -1,8 +1,8 @@
-// Evolved Subleq, 4-operand ("S4X")
+// Evolved Subleq
 // instruction: a b c d      c = a - b ; if (c <= 0) goto d
-//   a == NULL : input   mem[c] = in(b)
-//   b == NULL : output  out(c, mem[a])
-//   d == NULL : halt (only when the branch is taken)
+//   a == SENTINEL : input   mem[c] = in(b)
+//   b == SENTINEL : output  out(c, mem[a])
+//   d == SENTINEL : halt (only when the branch is taken)
 
 // registers: pc, ptr (address of the next access), acc (accumulator)
 
@@ -16,16 +16,16 @@ module es #(parameter int WIDTH = 16)(
     output logic rd   // 1 = halted
 );
 
-localparam [WIDTH-1:0] NULL = {WIDTH{1'b1}};
+localparam [WIDTH-1:0] SENTINEL = {WIDTH{1'b1}};
 
 typedef enum logic [3:0] {
-    FETCH_A   = 4'd0,   // ptr = mem[pc]    (a)                  NULL -> input
+    FETCH_A   = 4'd0,   // ptr = mem[pc]    (a)                  SENTINEL -> input
     READ_A    = 4'd1,   // acc = mem[ptr]
-    FETCH_B   = 4'd2,   // ptr = mem[pc]    (b)                  NULL -> output
+    FETCH_B   = 4'd2,   // ptr = mem[pc]    (b)                  SENTINEL -> output
     READ_B    = 4'd3,   // acc = acc - mem[ptr]
     FETCH_C   = 4'd4,   // ptr = mem[pc]    (c)
     WRITE     = 4'd5,   // mem[ptr] = acc ; branch if acc <= 0
-    FETCH_D   = 4'd6,   // pc  = mem[pc]    (d, branch taken)    NULL -> halt
+    FETCH_D   = 4'd6,   // pc  = mem[pc]    (d, branch taken)    SENTINEL -> halt
     IN_PORT   = 4'd7,   // ptr = mem[pc]    (input: b = port)
     IN_READ   = 4'd8,   // acc = io[ptr]
     IN_DST    = 4'd9,   // ptr = mem[pc]    (input: c = destination)
@@ -70,7 +70,7 @@ always_ff @(posedge clk) begin
     else begin
         case (state)
             FETCH_A: begin
-                if (data == NULL) state <= IN_PORT; // input
+                if (data == SENTINEL) state <= IN_PORT; // input
                 else              state <= READ_A;
             end
             READ_A: begin
@@ -78,7 +78,7 @@ always_ff @(posedge clk) begin
                 state <= FETCH_B;
             end
             FETCH_B: begin
-                if (data == NULL) state <= OUT_PORT; // output
+                if (data == SENTINEL) state <= OUT_PORT; // output
                 else              state <= READ_B;
             end
             READ_B: begin
@@ -94,7 +94,7 @@ always_ff @(posedge clk) begin
             end
             FETCH_D: begin
                 pc <= data;
-                if (data == NULL) state <= HALT;
+                if (data == SENTINEL) state <= HALT;
                 else              state <= FETCH_A;
             end
 

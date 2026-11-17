@@ -1,6 +1,12 @@
-build:
-	iverilog -g2012 -o sim es.sv memory.sv mcu.sv tb.sv
-run:
+.PHONY: build run clean
+
+build: sim
+
+sim: es.sv memory.sv mcu.sv io.sv tb.sv
+	iverilog -g2012 -o sim es.sv memory.sv mcu.sv io.sv tb.sv
+
+run: sim
 	vvp sim
+
 clean:
-	rm sim subleq.vcd
+	rm -f sim es.vcd

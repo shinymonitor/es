@@ -22,8 +22,8 @@ The max word (eg. `0xFFFF` for 16 bit) (SENTINEL) in an operand is an escape:
 
 | operand | meaning |
 |---|---|
-| `a == SENTINEL` | input: `mem[c] = in(port b)` |
-| `b == SENTINEL` | output: `out(port c, mem[a])` |
+| `a == SENTINEL` | input: `mem[c] = in(port b)`. `d` is ignored |
+| `b == SENTINEL` | output: `out(port c, mem[a])`. `d` is ignored |
 | `d == SENTINEL` | halt, when the branch is taken (the write to `c` still happens) |
 
 ### Why OISC:
@@ -42,12 +42,12 @@ The max word (eg. `0xFFFF` for 16 bit) (SENTINEL) in an operand is an escape:
 ### Improvements:
 
 - **Separate destination**:
-    `c = a - b` instead of subleq's `b -= a`. The price is 4 words per instruction instead of 3 but makes up for it with less instructions overall and thus faster execution.
+    `c = a - b` instead of subleq's `b -= a`. The price is 4 words per instruction instead of 3 but makes up for it with fewer instructions overall and thus faster execution.
 - **Escapes instead of memory-mapped IO**: 
-    IO has its own 64K address space, so all of RAM stays usable and no address decoding are needed. The price is only one unusable address.
+    IO has its own address space, so all of RAM stays usable and no address decoding is needed. The price is only one unusable address.
 
 
 `es.h` is the reference. 
 `ES_run(&pc, memory, len)` executes one instruction and returns false on halt. 
 The embedder supplies `ES_input` and `ES_output`. 
-With `ES_BOUNDS_CHECK`, an out-of-range access also stops the run.
+With `ES_ENABLE_SAFER`, an out-of-range access also stops the run.

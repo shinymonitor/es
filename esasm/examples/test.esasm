@@ -1,484 +1,175 @@
-; assembly to test asm and vm
-; should print only 0
+; self test of esasm and the VM: every instruction, with the edge cases
+; (MIN and MAX, wrap around, aliased operands, out of range shifts, number literals).
+; Prints the number of every failed check, then 0: a pass prints only 0.
+; Works for any word size. The io checks use esvm's random number ports 2 and 3.
+;
+; one check per line: compute, then jeq (or the jump under test) skips printing the check's number
 
 .data
-
-decl w0, w1, w2
-arr msg 49, 49, 49, 49, 49, 48, 48, 48, 48, 48, 48, 10, 0
+decl g, h, p, k2, ra
+decl ws, k, MIN, MAX        ; word size, word size - 1, most negative and most positive word
+var  hx 0x7F
+var  bn -0b1010
+var  us 1_000
+var  la @lab                ; label address
+arr  t 3, -4, @lab, 0x10
+alloc z 3                   ; zeroed
 
 .text
+; word size from the header (cell 7 = 1 - word size), MIN by doubling 1 ws - 1 times
+    drd 7 ws   sub 1 ws ws   sub ws 1 k   mov k h   mov 1 MIN
+$dbl add MIN MIN MIN   dec h   gtz h @dbl
+    sub MIN 1 MAX
 
-; zer
-    mov 9 w0
-    zer w0
-    osp w0 31
-; inc
-    mov -1 w0
-    inc w0
-    osp w0 31
-; dec
-    mov 1 w0
-    dec w0
-    osp w0 31
-; neg
-    mov 5 w0
-    mov 7 w1
-    neg w0 w1
-    sub w1 -5 w1
-    osp w1 31
-    sub w0 5 w0
-    osp w0 31
-    mov 5 w0
-    mov 7 w1
-    neg w0 w0
-    sub w0 -5 w0
-    osp w0 31
-    mov 5 w0
-    mov 7 w1
-    neg 5 w1
-    sub w1 -5 w1
-    osp w1 31
-; add
-    mov 5 w0
-    mov 7 w1
-    add w0 w1 w2
-    sub w2 12 w2
-    osp w2 31
-    sub w0 5 w0
-    osp w0 31
-    sub w1 7 w1
-    osp w1 31
-    mov 5 w0
-    mov 7 w1
-    add w0 w1 w0
-    sub w0 12 w0
-    osp w0 31
-    mov 5 w0
-    mov 7 w1
-    add w0 w1 w1
-    sub w1 12 w1
-    osp w1 31
-    mov 5 w0
-    mov 7 w1
-    add w1 w1 w1
-    sub w1 14 w1
-    osp w1 31
-    mov 5 w0
-    mov 7 w1
-    add w0 w0 w2
-    sub w2 10 w2
-    osp w2 31
-    sub w0 5 w0
-    osp w0 31
-    mov 5 w0
-    mov 7 w1
-    add w0 w0 w0
-    sub w0 10 w0
-    osp w0 31
-    mov 5 w0
-    mov 7 w1
-    add w0 -3 w2
-    sub w2 2 w2
-    osp w2 31
-    mov 5 w0
-    mov 7 w1
-    add 3 w0 w2
-    sub w2 8 w2
-    osp w2 31
-    mov -5 w0
-    mov -7 w1
-    add w0 w1 w2
-    sub w2 -12 w2
-    osp w2 31
-    mov 32767 w0
-    mov 7 w1
-    add w0 1 w2
-    sub w2 -32768 w2
-    osp w2 31
-; sub
-    mov 5 w0
-    mov 7 w1
-    sub w0 w1 w2
-    sub w2 -2 w2
-    osp w2 31
-    sub w0 5 w0
-    osp w0 31
-    sub w1 7 w1
-    osp w1 31
-    mov 5 w0
-    mov 7 w1
-    sub w0 w1 w0
-    sub w0 -2 w0
-    osp w0 31
-    mov 5 w0
-    mov 7 w1
-    sub w0 w1 w1
-    sub w1 -2 w1
-    osp w1 31
-    mov 5 w0
-    mov 7 w1
-    sub w1 w1 w1
-    sub w1 0 w1
-    osp w1 31
-    mov 5 w0
-    mov 7 w1
-    sub w0 3 w2
-    sub w2 2 w2
-    osp w2 31
-    mov 5 w0
-    mov 7 w1
-    sub 3 w0 w2
-    sub w2 -2 w2
-    osp w2 31
-; mul
-    mov 6 w0
-    mov 7 w1
-    mul w0 w1 w2
-    sub w2 42 w2
-    osp w2 31
-    sub w0 6 w0
-    osp w0 31
-    sub w1 7 w1
-    osp w1 31
-    mov 6 w0
-    mov 7 w1
-    mul w0 w1 w0
-    sub w0 42 w0
-    osp w0 31
-    mov 6 w0
-    mov 7 w1
-    mul w0 w1 w1
-    sub w1 42 w1
-    osp w1 31
-    mov 6 w0
-    mov 7 w1
-    mul w1 w1 w1
-    sub w1 49 w1
-    osp w1 31
-    mov 6 w0
-    mov 7 w1
-    mul w1 w1 w2
-    sub w2 49 w2
-    osp w2 31
-    sub w1 7 w1
-    osp w1 31
-    mov -6 w0
-    mov 7 w1
-    mul w0 w1 w2
-    sub w2 -42 w2
-    osp w2 31
-    sub w0 -6 w0
-    osp w0 31
-    sub w1 7 w1
-    osp w1 31
-    mov -6 w0
-    mov 7 w1
-    mul w1 w0 w2
-    sub w2 -42 w2
-    osp w2 31
-    mov -6 w0
-    mov -7 w1
-    mul w0 w1 w2
-    sub w2 42 w2
-    osp w2 31
-    mov -6 w0
-    mov -7 w1
-    mul w0 w1 w1
-    sub w1 42 w1
-    osp w1 31
-    mov 0 w0
-    mov 7 w1
-    mul w0 w1 w2
-    sub w2 0 w2
-    osp w2 31
-    mov 0 w0
-    mov 7 w1
-    mul w1 w0 w2
-    sub w2 0 w2
-    osp w2 31
-    mov 6 w0
-    mov 7 w1
-    mul 4 w1 w1
-    sub w1 28 w1
-    osp w1 31
-    mov 6 w0
-    mov 7 w1
-    mul w0 4 w2
-    sub w2 24 w2
-    osp w2 31
-; div
-    mov 42 w0
-    mov 5 w1
-    div w0 w1 w2
-    sub w2 8 w2
-    osp w2 31
-    sub w0 42 w0
-    osp w0 31
-    sub w1 5 w1
-    osp w1 31
-    mov 42 w0
-    mov 5 w1
-    div w0 w1 w0
-    sub w0 8 w0
-    osp w0 31
-    mov 42 w0
-    mov 5 w1
-    div w0 w1 w1
-    sub w1 8 w1
-    osp w1 31
-    mov -42 w0
-    mov 5 w1
-    div w0 w1 w2
-    sub w2 -8 w2
-    osp w2 31
-    mov 42 w0
-    mov -5 w1
-    div w0 w1 w2
-    sub w2 -8 w2
-    osp w2 31
-    mov -42 w0
-    mov -5 w1
-    div w0 w1 w2
-    sub w2 8 w2
-    osp w2 31
-    mov 9 w0
-    mov 9 w1
-    div w0 w0 w0
-    sub w0 1 w0
-    osp w0 31
-    mov 0 w0
-    mov 5 w1
-    div w0 w1 w2
-    sub w2 0 w2
-    osp w2 31
-    mov 4 w0
-    mov 5 w1
-    div w0 w1 w2
-    sub w2 0 w2
-    osp w2 31
-    mov 42 w0
-    mov 5 w1
-    div w0 5 w2
-    sub w2 8 w2
-    osp w2 31
-    mov 42 w0
-    mov 5 w1
-    div 100 w1 w2
-    sub w2 20 w2
-    osp w2 31
-; mod
-    mov 43 w0
-    mov 5 w1
-    mod w0 w1 w2
-    sub w2 3 w2
-    osp w2 31
-    sub w0 43 w0
-    osp w0 31
-    sub w1 5 w1
-    osp w1 31
-    mov 43 w0
-    mov 5 w1
-    mod w0 w1 w0
-    sub w0 3 w0
-    osp w0 31
-    mov 43 w0
-    mov 5 w1
-    mod w0 w1 w1
-    sub w1 3 w1
-    osp w1 31
-    mov -43 w0
-    mov 5 w1
-    mod w0 w1 w2
-    sub w2 -3 w2
-    osp w2 31
-    mov 43 w0
-    mov -5 w1
-    mod w0 w1 w2
-    sub w2 3 w2
-    osp w2 31
-    mov -43 w0
-    mov -5 w1
-    mod w0 w1 w2
-    sub w2 -3 w2
-    osp w2 31
-    mov 9 w0
-    mov 9 w1
-    mod w0 w0 w0
-    sub w0 0 w0
-    osp w0 31
-    mov 4 w0
-    mov 5 w1
-    mod w0 w1 w2
-    sub w2 4 w2
-    osp w2 31
-    mov 0 w0
-    mov 5 w1
-    mod w0 w1 w2
-    sub w2 0 w2
-    osp w2 31
-; jmp 
-    jmp @jmp1
-    osp 1 31
-    $jmp1 osp 0 31
-; jle
-    zer w0
-    jle w0 @jle1
-    osp 1 31
-    $jle1 osp 0 31
-    mov -10 w0
-    jle w0 @jle2
-    osp 1 31
-    $jle2 osp 0 31
-    mov 10 w0
-    jle w0 @jle3
+; arithmetic
+    mov 9 g   zer g   jeq g 0 @t1   osp 1 31   $t1
+    mov MAX g   inc g   jeq g MIN @t2   osp 2 31   $t2
+    mov MIN g   dec g   jeq g MAX @t3   osp 3 31   $t3
+    mov -5 g   jeq g -5 @t4   osp 4 31   $t4
+    neg 5 g   jeq g -5 @t5   osp 5 31   $t5
+    neg MIN g   jeq g MIN @t6   osp 6 31   $t6
+    mov 3 g   neg g g   jeq g -3 @t7   osp 7 31   $t7
+    abs -5 g   jeq g 5 @t8   osp 8 31   $t8
+    abs 7 g   jeq g 7 @t9   osp 9 31   $t9
+    abs MIN g   jeq g MIN @t10   osp 10 31   $t10
+    add MAX 1 g   jeq g MIN @t11   osp 11 31   $t11
+    add -5 -7 g   jeq g -12 @t12   osp 12 31   $t12
+    mov 21 g   add g g g   jeq g 42 @t13   osp 13 31   $t13
+    sub MIN 1 g   jeq g MAX @t14   osp 14 31   $t14
+    sub 0 MIN g   jeq g MIN @t15   osp 15 31   $t15
+    mov 10 g   sub 3 g g   jeq g -7 @t16   osp 16 31   $t16
+    mul 6 7 g   jeq g 42 @t17   osp 17 31   $t17
+    mul -3 7 g   jeq g -21 @t18   osp 18 31   $t18
+    mul 7 -3 g   jeq g -21 @t19   osp 19 31   $t19
+    mul MAX 2 g   jeq g -2 @t20   osp 20 31   $t20
+    mul 0 MAX g   jeq g 0 @t21   osp 21 31   $t21
+    mul MIN -1 g   jeq g MIN @t22   osp 22 31   $t22
+    mov -9 g   mul g g g   jeq g 81 @t23   osp 23 31   $t23
+    div 7 2 g   jeq g 3 @t24   osp 24 31   $t24
+    div -7 2 g   jeq g -3 @t25   osp 25 31   $t25
+    div 7 -2 g   jeq g -3 @t26   osp 26 31   $t26
+    div -7 -2 g   jeq g 3 @t27   osp 27 31   $t27
+    mod 7 2 g   jeq g 1 @t28   osp 28 31   $t28
+    mod -7 2 g   jeq g -1 @t29   osp 29 31   $t29
+    mod 7 -2 g   jeq g 1 @t30   osp 30 31   $t30
+    mod -7 -2 g   jeq g -1 @t31   osp 31 31   $t31
+    div 0 5 g   jeq g 0 @t32   osp 32 31   $t32
+    div MIN 1 g   jeq g MIN @t33   osp 33 31   $t33
+    div MIN MAX g   jeq g -1 @t34   osp 34 31   $t34
+    mod MIN MAX g   jeq g -1 @t35   osp 35 31   $t35
+    div MAX MIN g   jeq g 0 @t36   osp 36 31   $t36
+    mod MAX MIN g   jeq g MAX @t37   osp 37 31   $t37
+    div MIN MIN g   jeq g 1 @t38   osp 38 31   $t38
+    mod MIN MIN g   jeq g 0 @t39   osp 39 31   $t39
+    mov -9 g   div g 3 g   jeq g -3 @t40   osp 40 31   $t40
+    mov -9 g   mod g 4 g   jeq g -1 @t41   osp 41 31   $t41
+    min MIN MAX g   jeq g MIN @t42   osp 42 31   $t42
+    min MAX MIN g   jeq g MIN @t43   osp 43 31   $t43
+    max MIN MAX g   jeq g MAX @t44   osp 44 31   $t44
+    max -1 1 g   jeq g 1 @t45   osp 45 31   $t45
+    mov 4 g   min g g g   jeq g 4 @t46   osp 46 31   $t46
+    mov 1 g   mov 2 h   swp g h   jeq g 2 @t47   osp 47 31   $t47
+    jeq h 1 @t48   osp 48 31   $t48
+; bitwise
+    not 0 g   jeq g -1 @t49   osp 49 31   $t49
+    not MIN g   jeq g MAX @t50   osp 50 31   $t50
+    and 12 10 g   jeq g 8 @t51   osp 51 31   $t51
+    and -1 MIN g   jeq g MIN @t52   osp 52 31   $t52
+    and MIN MAX g   jeq g 0 @t53   osp 53 31   $t53
+    lor 12 10 g   jeq g 14 @t54   osp 54 31   $t54
+    lor MIN MAX g   jeq g -1 @t55   osp 55 31   $t55
+    xor 12 10 g   jeq g 6 @t56   osp 56 31   $t56
+    xor -1 MIN g   jeq g MAX @t57   osp 57 31   $t57
+    mov 5 g   xor g g g   jeq g 0 @t58   osp 58 31   $t58
+    shl 1 3 g   jeq g 8 @t59   osp 59 31   $t59
+    shl -1 1 g   jeq g -2 @t60   osp 60 31   $t60
+    shl 5 0 g   jeq g 5 @t61   osp 61 31   $t61
+    shl 5 -1 g   jeq g 5 @t62   osp 62 31   $t62
+    shl 1 k g   jeq g MIN @t63   osp 63 31   $t63
+    shl 1 ws g   jeq g 0 @t64   osp 64 31   $t64
+    shl 1 MAX g   jeq g 0 @t65   osp 65 31   $t65
+    shr -1 1 g   jeq g MAX @t66   osp 66 31   $t66
+    shr MIN k g   jeq g 1 @t67   osp 67 31   $t67
+    shr 8 3 g   jeq g 1 @t68   osp 68 31   $t68
+    shr 5 0 g   jeq g 5 @t69   osp 69 31   $t69
+    shr 5 -3 g   jeq g 5 @t70   osp 70 31   $t70
+    shr -1 ws g   jeq g 0 @t71   osp 71 31   $t71
+    shr -1 MAX g   jeq g 0 @t72   osp 72 31   $t72
+; jumps
+    jmp @t73   osp 73 31   $t73
+    jlt MIN MAX @t74   osp 74 31   $t74
+    jlt -1 0 @t75   osp 75 31   $t75
+    jlt MAX MIN @f76   jmp @t76   $f76 osp 76 31   $t76
+    jlt 3 3 @f77   jmp @t77   $f77 osp 77 31   $t77
+    jle MIN MAX @t78   osp 78 31   $t78
+    jle 3 3 @t79   osp 79 31   $t79
+    jle MAX MIN @f80   jmp @t80   $f80 osp 80 31   $t80
+    jeq MIN MIN @t81   osp 81 31   $t81
+    jeq MIN MAX @f82   jmp @t82   $f82 osp 82 31   $t82
+    jeq 0 MIN @f83   jmp @t83   $f83 osp 83 31   $t83
+    jne MIN MAX @t84   osp 84 31   $t84
+    jne 5 5 @f85   jmp @t85   $f85 osp 85 31   $t85
+    jge MAX MIN @t86   osp 86 31   $t86
+    jge 3 3 @t87   osp 87 31   $t87
+    jge MIN MAX @f88   jmp @t88   $f88 osp 88 31   $t88
+    jgt MAX MIN @t89   osp 89 31   $t89
+    jgt MIN MAX @f90   jmp @t90   $f90 osp 90 31   $t90
+    jgt 3 3 @f91   jmp @t91   $f91 osp 91 31   $t91
+    mov MIN g   ltz g @t92   osp 92 31   $t92
+    mov -1 g   ltz g @t93   osp 93 31   $t93
+    mov 0 g   ltz g @f94   jmp @t94   $f94 osp 94 31   $t94
+    mov MAX g   ltz g @f95   jmp @t95   $f95 osp 95 31   $t95
+    mov MIN g   lez g @t96   osp 96 31   $t96
+    mov 0 g   lez g @t97   osp 97 31   $t97
+    mov 1 g   lez g @f98   jmp @t98   $f98 osp 98 31   $t98
+    mov MAX g   lez g @f99   jmp @t99   $f99 osp 99 31   $t99
+    mov 0 g   eqz g @t100   osp 100 31   $t100
+    mov MIN g   eqz g @f101   jmp @t101   $f101 osp 101 31   $t101
+    mov 1 g   eqz g @f102   jmp @t102   $f102 osp 102 31   $t102
+    mov 0 g   gez g @t103   osp 103 31   $t103
+    mov MAX g   gez g @t104   osp 104 31   $t104
+    mov MIN g   gez g @f105   jmp @t105   $f105 osp 105 31   $t105
+    mov -1 g   gez g @f106   jmp @t106   $f106 osp 106 31   $t106
+    mov 1 g   gtz g @t107   osp 107 31   $t107
+    mov MAX g   gtz g @t108   osp 108 31   $t108
+    mov 0 g   gtz g @f109   jmp @t109   $f109 osp 109 31   $t109
+    mov MIN g   gtz g @f110   jmp @t110   $f110 osp 110 31   $t110
+    sjp @t111 ra   ljp ra   osp 111 31   $t111
+    sjp @lab g   jeq g la @t112   osp 112 31   $t112
+; memory
+    adr g p   dwt 77 p   jeq g 77 @t113   osp 113 31   $t113
+    drd p h   jeq h 77 @t114   osp 114 31   $t114
+    drd 4 g   jeq g 0 @t115   osp 115 31   $t115
+    drd 5 g   jeq g -1 @t116   osp 116 31   $t116
+    drd 6 g   jeq g 1 @t117   osp 117 31   $t117
+    drd t g   jeq g 3 @t118   osp 118 31   $t118
+    ldx t 1 g   jeq g -4 @t119   osp 119 31   $t119
+    ldx t 3 g   jeq g 16 @t120   osp 120 31   $t120
+    ldx t 2 g   jeq g la @t121   osp 121 31   $t121
+    stx 9 t 0   ldx t 0 g   jeq g 9 @t122   osp 122 31   $t122
+    mov 2 k2   stx -1 z k2   ldx z k2 g   jeq g -1 @t123   osp 123 31   $t123
+    ldx z 1 g   jeq g 0 @t124   osp 124 31   $t124
+    mov 1 k2   stx MIN t k2   drd t g   jeq g 9 @t125   osp 125 31   $t125
+    ldx t k2 g   jeq g MIN @t126   osp 126 31   $t126
+; literals
+    jeq hx 127 @t127   osp 127 31   $t127
+    jeq bn -10 @t128   osp 128 31   $t128
+    jeq us 1000 @t129   osp 129 31   $t129
+    mov 0x10 g   jeq g 16 @t130   osp 130 31   $t130
+    mov 0b11 g   jeq g 3 @t131   osp 131 31   $t131
+    mov -0x8 g   jeq g -8 @t132   osp 132 31   $t132
+    mov 1_0 g   jeq g 10 @t133   osp 133 31   $t133
+    mov 0x7fff g   jeq g 32767 @t134   osp 134 31   $t134
+    jeq late 5 @t135   osp 135 31   $t135
+; io, with esvm's random number ports: seed 1 gives 270369, 67634689, ...
+    osp 1 2   osp 1000 3   isp 3 g   jeq g 369 @t136   osp 136 31   $t136
+    mov 3 p   ivp p g   jeq g 689 @t137   osp 137 31   $t137
+    mov 2 p   ovp 1 p   osp 7 3   isp 3 g   jeq g 1 @t138   osp 138 31   $t138
+
     osp 0 31
-    jmp @jle4
-    $jle3 osp 1 31
-    $jle4
-; jlz
-    mov -10 w0
-    jlz w0 @jlz1
-    osp 1 31
-    $jlz1 osp 0 31
-    mov 0 w0
-    jlz w0 @jlz2
-    osp 0 31
-    jmp @jlz3
-    $jlz2 osp 1 31
-    $jlz3 
-    mov 10 w0
-    jlz w0 @jlz4
-    osp 0 31
-    jmp @jlz5
-    $jlz4 osp 1 31
-    $jlz5 
-; jez
-    mov 0 w0
-    jez w0 @jez1
-    osp 1 31
-    jmp @jez1_e
-    $jez1
-    osp 0 31
-    $jez1_e
-    mov 1 w0
-    jez w0 @jez2
-    osp 0 31
-    jmp @jez2_e
-    $jez2
-    osp 1 31
-    $jez2_e
-    mov -1 w0
-    jez w0 @jez3
-    osp 0 31
-    jmp @jez3_e
-    $jez3
-    osp 1 31
-    $jez3_e
-    mov 32767 w0
-    jez w0 @jez4
-    osp 0 31
-    jmp @jez4_e
-    $jez4
-    osp 1 31
-    $jez4_e
-    mov -32768 w0
-    jez w0 @jez5
-    osp 0 31
-    jmp @jez5_e
-    $jez5
-    osp 1 31
-    $jez5_e
-    mov 2 w0
-    jez w0 @jez6
-    osp 0 31
-    jmp @jez6_e
-    $jez6
-    osp 1 31
-    $jez6_e
-    mov -2 w0
-    jez w0 @jez7
-    osp 0 31
-    jmp @jez8
-    $jez7
-    osp 1 31
-    $jez8
-; jge
-    mov 10 w0
-    jge w0 @jge1
-    osp 1 31
-    $jge1 osp 0 31
-    mov 0 w0
-    jge w0 @jge2
-    osp 1 31
-    $jge2 osp 0 31
-    mov -10 w0
-    jge w0 @jge3
-    osp 0 31
-    jmp @jge4
-    $jge3 osp 1 31
-    $jge4 
-; jgz
-    mov 10 w0
-    jgz w0 @jgz1
-    osp 1 31
-    $jgz1 osp 0 31
-    mov -10 w0
-    jgz w0 @jgz2
-    osp 0 31
-    jmp @jgz3
-    $jgz2 osp 1 31
-    $jgz3 
-    mov 0 w0
-    jgz w0 @jgz4
-    osp 0 31
-    jmp @jgz5
-    $jgz4 osp 1 31
-    $jgz5 
-; sjp / ljp
-    sjp @sljp1 w0
-    osp 0 31
-    ljp w0
-    osp 1 31
-    $sljp1
-    osp 0 31
-; mov
-    mov 0 w0
-    osp w0 31
-; adr
-    adr w0 w1
-    sub w1 11 w1
-    osp w1 31
-; dwt / drd
-    zer w1
-    mov msg w0
-    $write_loop 
-    dwt 48 w0
-    inc w0
-    inc w1
-    sub w1 5 w2
-    jge w2 @read_loop
-    jmp @write_loop
-    mov msg w0
-    $read_loop 
-    drd w0 w1
-    jle w1 @end
-    osp w1 32
-    inc w0
-    jmp @read_loop
-    $end 
-; isp / osp
-    osp 1 1
-    isp 1 w0
-    osp w0 31
-    osp 0 31
-; ivp / ovp
-    osp 1 1
-    mov 1 w1
-    ivp w1 w0
-    osp w0 31
-    mov 31 w1
-    mov 0 w0
-    ovp w0 w1
-; hlt
     hlt
-    osp 1 31
+$lab
+    hlt
+
+.data                       ; declared after its use
+var  late 5
