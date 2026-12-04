@@ -1,0 +1,30 @@
+; storage: counts its own runs in word 0 of the storage device (esvm/IO.md, type 7)
+; run with a storage file: esvm examples/storage.es storage.bin; expected output 1, 2, 3, ... on every run, 0 without
+; the file (no storage device)
+
+.data
+
+port QUERY 0
+port DEBUG 2
+port STORAGE_HIGH 12
+port STORAGE_LOW 13
+port STORAGE_DATA 14
+
+decl t, runs
+
+.text
+
+    osp 12 QUERY                    ; is there a storage device (type 7) at port 12
+    isp QUERY t
+    jne t 7 @none
+    osp 0 STORAGE_HIGH              ; address 0
+    osp 0 STORAGE_LOW
+    isp STORAGE_DATA runs           ; read word 0 (0 on an empty storage), the address moves to 1
+    inc runs
+    osp 0 STORAGE_LOW               ; back to word 0
+    osp runs STORAGE_DATA
+    osp runs DEBUG
+    hlt
+$none
+    osp 0 DEBUG
+    hlt

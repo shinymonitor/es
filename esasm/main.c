@@ -23,36 +23,31 @@ static inline bool read_entire_file(const char* file_path, FileBytes* file_bytes
     fclose(file_handle);
     return ok;
 }
+
 static inline bool write_binary(const char* file_path, ES_UWORD* binary, size_t binary_count) {
     FILE* file = fopen(file_path, "wb");
     if (file == NULL) return false;
-    size_t written = fwrite(binary, sizeof(ES_UWORD), binary_count, file);
+    size_t written = 0;
+    for (; written < binary_count; written++) {
+        unsigned char bytes[sizeof(ES_UWORD)];
+        for (size_t i = 0; i < sizeof(ES_UWORD); i++) bytes[i] = (unsigned char)(binary[written] >> (8 * i));
+        if (fwrite(bytes, 1, sizeof(bytes), file) != sizeof(bytes)) break;
+    }
     fclose(file);
     return written == binary_count;
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        fprintf(stderr, "usage: %s <input.esasm> <output.bin> [-d]\n", argv[0]);
-        return 1;
-    }
-
-    FileBytes source_file = {0};
-    if (!read_entire_file(argv[1], &source_file)) {
-        fprintf(stderr, "error: could not read '%s'\n", argv[1]);
-        return 1;
-    }
-    
+    if (argc < 3) { fprintf(stderr, "usage: %s <input.esasm> <output.bin> [-d]\n", argv[0]); return 1; }
     bool debug_mode = (argc > 3 && strcmp(argv[3], "-d") == 0);
-
+    FileBytes source_file = {0};
+    if (!read_entire_file(argv[1], &source_file)) { fprintf(stderr, "error: could not read '%s'\n", argv[1]); return 1; }
     ESASM_Binary binary = {0};
     bool assembled = ESASM_assemble(argv[1], (char*)source_file.bytes, source_file.bytes_count, &binary, debug_mode);
     free(source_file.bytes);
     if (!assembled) return 1;
-
     bool ok = write_binary(argv[2], binary.words, binary.count);
     if (!ok) fprintf(stderr, "error: could not write '%s'\n", argv[2]);
     ESASM_binary_free(&binary);
-
     return ok ? 0 : 1;
 }

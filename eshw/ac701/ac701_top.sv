@@ -56,11 +56,15 @@ always_ff @(posedge clk) rst_q <= {rst_q[1:0], cpu_reset | ~locked};
 // --- io + mcu ---
 
 logic                    mcu_rst, halted;
-logic [15:0]             io_addr, load_addr;
-logic signed [15:0]      io_dout, io_din, load_data;
+localparam int WIDTH = 32;              // word size: assemble with the default esasm (32 bit)
+localparam int DEPTH = 65536;           // RAM words: 64K x 32 = 64 RAMB36
+
+logic [WIDTH-1:0]        io_addr, load_addr;
+logic signed [WIDTH-1:0] io_dout, io_din, load_data;
 logic                    io_rw, io_enable, load_we;
 
 io #(
+    .WIDTH        (WIDTH),
     .CLKS_PER_BIT ((CLK_HZ + BAUD / 2) / BAUD),
     .IDLE_CYCLES  (CLK_HZ / 1000 * IDLE_MS)
 ) io (
@@ -81,7 +85,7 @@ io #(
     .load_data (load_data)
 );
 
-mcu mcu (
+mcu #(.WIDTH(WIDTH), .DEPTH(DEPTH)) mcu (
     .clk       (mcu_clk),
     .rst       (mcu_rst),
     .rd        (halted),

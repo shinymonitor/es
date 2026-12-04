@@ -1,0 +1,59 @@
+; fizzbuzz for 1..100 with a print-string subroutine
+;
+; calling convention used here (no stack, so subroutines are not re-entrant):
+;     mov <string> sp             argument
+;     sjp @return_label ra        ra = address of return_label
+;     jmp @print_string
+;     $return_label
+; and the subroutine ends with  ljp ra
+;
+; expected output: the usual fizzbuzz, numbers go through the debug number port 2, words through the console, port 1
+
+.data
+
+port CONSOLE 1
+port DEBUG 2
+
+arr fizz 70, 105, 122, 122, 0           ; "Fizz"
+arr buzz 66, 117, 122, 122, 0           ; "Buzz"
+decl n, r3, r5, sp, ch, ra
+
+.text
+
+    mov 1 n
+$loop
+    mod n 3 r3
+    mod n 5 r5
+    eqz r3 @div3
+    eqz r5 @buzz_only
+    osp n DEBUG                            ; neither
+    jmp @next
+$div3
+    mov fizz sp
+    sjp @r1 ra
+    jmp @print_string
+$r1
+    eqz r5 @buzz_too
+    jmp @newline
+$buzz_too
+$buzz_only
+    mov buzz sp
+    sjp @r2 ra
+    jmp @print_string
+$r2
+$newline
+    osp 10 CONSOLE
+$next
+    inc n
+    jlt n 101 @loop
+    hlt
+
+; prints the zero terminated string at address sp
+$print_string
+    drd sp ch
+    eqz ch @print_done
+    osp ch CONSOLE
+    inc sp
+    jmp @print_string
+$print_done
+    ljp ra

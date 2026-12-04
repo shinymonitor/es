@@ -2,6 +2,7 @@
 
 .data
 
+port CONSOLE 1
 var i 0
 arr msg 72, 69, 76, 76, 79, 32, 87, 79, 82, 76, 68, 10, 0
 
@@ -10,7 +11,7 @@ arr msg 72, 69, 76, 76, 79, 32, 87, 79, 82, 76, 68, 10, 0
 $loop 
     drd msg i
     jle i 0 @end
-    osp i 32
+    osp i CONSOLE
     inc msg
     jmp @loop
 $end 

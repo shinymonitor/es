@@ -1,0 +1,51 @@
+; insertion sort of 16 numbers, printed before and after (a line with '-' in between)
+; expected output: the unsorted list, '-', the same list in ascending order
+
+.data
+
+port CONSOLE 1
+port DEBUG 2
+
+var N 16
+arr data 34, -5, 78, 12, 0, 99, -60, 7, 7, 1000, -1000, 42, 3, 18, -2, 56
+decl i, j, key, addr, v, p
+
+.text
+
+    zer p
+$print_before
+    ldx data p v
+    osp v DEBUG
+    inc p
+    jlt p N @print_before
+    osp 45 CONSOLE                   ; '-'
+    osp 10 CONSOLE                   ; newline
+
+    mov 1 i
+$outer
+    ldx data i key              ; key = data[i]
+    dec i                       ; j = i - 1 (computed in place, undone below)
+    mov i j
+    inc i
+$inner
+    ltz j @place                ; j < 0
+    add data j addr
+    drd addr v                  ; v = data[j]
+    jle v key @place            ; data[j] <= key: found the slot
+    inc addr                    ; data[j + 1] = data[j]
+    dwt v addr
+    dec j
+    jmp @inner
+$place
+    inc j
+    stx key data j              ; data[j + 1] = key
+    inc i
+    jlt i N @outer
+
+    zer p
+$print_after
+    ldx data p v
+    osp v DEBUG
+    inc p
+    jlt p N @print_after
+    hlt

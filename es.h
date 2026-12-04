@@ -2,9 +2,14 @@
 //
 //   a b c d      c = a - b ;  if (c <= 0) goto d ; else pc += 4
 //
-//   a == SENT : input.   mem[c] = in(b).
+//   a == SENT : input.   mem[c] = in(b).      a is tested first.
 //   b == SENT : output.  out(c, mem[a]).
 //   d == SENT : halt, only on a taken branch (c <= 0) of a normal instruction. The write to c happens first.
+//
+// I/O goes on with the next instruction; its d must hold that address (pc + 4).
+// The embedder supplies the I/O as two functions, passed to ES_run.
+// c == SENT, or any address outside the memory, is undefined (ES_ENABLE_SAFER stops on it).
+// Specification: README.md. Ports: esvm/IO.md.
 
 #ifndef ES_H_
 #define ES_H_
@@ -14,7 +19,13 @@
 #include <stddef.h>
 #include <inttypes.h>
 
+#ifndef ES_DEF
+#ifdef ES_STATIC
 #define ES_DEF static inline
+#else
+#define ES_DEF extern
+#endif
+#endif
 
 #ifndef ES_WORD_SIZE
 #define ES_WORD_SIZE 32
@@ -42,9 +53,10 @@
 
 #define ES_SENTINEL ES_UWORD_MAX
 
-ES_DEF bool ES_run(ES_UWORD* pc, ES_SWORD* memory, size_t memory_len);
-ES_DEF ES_SWORD ES_input(ES_UWORD port);
-ES_DEF void ES_output(ES_UWORD port, ES_SWORD data);
+typedef ES_SWORD (*ES_Input)(ES_UWORD port);
+typedef void (*ES_Output)(ES_UWORD port, ES_SWORD data);
+
+ES_DEF bool ES_run(ES_UWORD* pc, ES_SWORD* memory, size_t memory_len, ES_Input input, ES_Output output);
 
 #ifdef ES_IMPLEMENTATION
 
@@ -54,42 +66,25 @@ ES_DEF void ES_output(ES_UWORD port, ES_SWORD data);
 #define ES_CHECK(cond) do { (void)memory_len; } while (0)
 #endif
 
-ES_DEF bool ES_run(ES_UWORD* pc, ES_SWORD* memory, size_t memory_len) {
+ES_DEF bool ES_run(ES_UWORD* pc, ES_SWORD* memory, size_t memory_len, ES_Input input, ES_Output output) {
     ES_UWORD p = *pc;
-    
     ES_CHECK((size_t)p + 3 < memory_len);
-
     ES_UWORD a = (ES_UWORD)memory[p];
     ES_UWORD b = (ES_UWORD)memory[p + 1];
     ES_UWORD c = (ES_UWORD)memory[p + 2];
     ES_UWORD d = (ES_UWORD)memory[p + 3];
-
-    if (a == ES_SENTINEL) {
-        ES_CHECK(c < memory_len);
-        memory[c] = ES_input(b);
-    } 
-    else if (b == ES_SENTINEL) {
-        ES_CHECK(a < memory_len);
-        ES_output(c, memory[a]);
-    } 
+    if (a == ES_SENTINEL) { ES_CHECK(c < memory_len); memory[c] = input(b); } 
+    else if (b == ES_SENTINEL) { ES_CHECK(a < memory_len); output(c, memory[a]); } 
     else {
         ES_CHECK(a < memory_len && b < memory_len && c < memory_len);
         memory[c] = (ES_SWORD)((ES_UWORD)memory[a] - (ES_UWORD)memory[b]);
-        if (memory[c] <= 0) {
-            if (d == ES_SENTINEL) return false;
-            *pc = d; return true;
-        }
+        if (memory[c] <= 0) { if (d == ES_SENTINEL) return false; *pc = d; return true; }
     }
     *pc = p + 4;
     return true;
 }
 
 #undef ES_CHECK
-
-#ifdef ES_NO_IO
-ES_DEF ES_SWORD ES_input(ES_UWORD port) { (void)port; return 0; }
-ES_DEF void ES_output(ES_UWORD port, ES_SWORD data) { (void)port; (void)data; }
-#endif
 
 #endif // ES_IMPLEMENTATION
 #endif // ES_H_

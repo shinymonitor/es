@@ -1,0 +1,45 @@
+; digits of e with a spigot (mixed radix, no big numbers): prints "2." and then 50 digits
+; expected output: 2.71828182845904523536028747135266249775724709369995
+; (output goes to the console, port 1)
+
+.data
+
+port CONSOLE 1
+
+var DIGITS 50
+var SIZE 60
+alloc a 60                       ; a[i] is the digit in radix i + 2
+decl i, x, base, carry, d
+
+.text
+
+    ; every a[i] starts as 1
+    zer i
+$init
+    stx 1 a i
+    inc i
+    jlt i SIZE @init
+
+    osp 50 CONSOLE                    ; '2'
+    osp 46 CONSOLE                    ; '.'
+
+    zer d
+$digit
+    zer carry
+    mov SIZE i
+$pass
+    dec i                        ; i runs SIZE-1 .. 0
+    ldx a i x                    ; x = a[i] * 10 + carry
+    mul 10 x x
+    add x carry x
+    add i 2 base                 ; radix of this position
+    div x base carry
+    mod x base x
+    stx x a i                    ; a[i] = x mod base ; carry = x div base
+    gtz i @pass
+    add carry 48 carry           ; carry is the next digit
+    osp carry CONSOLE
+    inc d
+    jlt d DIGITS @digit
+    osp 10 CONSOLE
+    hlt

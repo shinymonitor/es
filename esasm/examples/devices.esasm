@@ -1,0 +1,88 @@
+; lists the devices of the machine: the I/O standard version, then the port and type of every device in ports 1..255
+; uses only the required devices (query and console, esvm/IO.md), so it runs on every machine;
+; numbers are printed in software, the debug number port is optional
+;
+; subroutine convention as in life.esasm:  sjp @back ra   jmp @subroutine   $back   and the return  ljp ra
+
+.data
+
+port QUERY 0
+port CONSOLE 1
+
+arr s_version 118, 101, 114, 115, 105, 111, 110, 32, 0         ; "version "
+arr s_port 112, 111, 114, 116, 32, 0                          ; "port "
+arr s_type 32, 116, 121, 112, 101, 32, 0                      ; " type "
+alloc digits 8
+
+decl p, t, s, ch, num, n, d, cnt, ra
+
+.text
+
+    isp QUERY num                       ; the selected port is 0 after reset: the version
+    mov s_version s
+    sjp @r1 ra
+    jmp @print_str
+$r1
+    sjp @r2 ra
+    jmp @print_num
+$r2
+    osp 10 CONSOLE
+
+    mov 1 p
+$scan
+    osp p QUERY                         ; select port p
+    isp QUERY t                         ; its device type, 0 if none
+    eqz t @next
+    mov s_port s
+    sjp @r3 ra
+    jmp @print_str
+$r3
+    mov p num
+    sjp @r4 ra
+    jmp @print_num
+$r4
+    mov s_type s
+    sjp @r5 ra
+    jmp @print_str
+$r5
+    mov t num
+    sjp @r6 ra
+    jmp @print_num
+$r6
+    osp 10 CONSOLE
+$next
+    inc p
+    jlt p 256 @scan
+    hlt
+
+; prints the string at the address in s, terminated by 0
+$print_str
+    drd s ch
+    eqz ch @print_str_end
+    osp ch CONSOLE
+    inc s
+    jmp @print_str
+$print_str_end
+    ljp ra
+
+; prints num in decimal
+$print_num
+    mov num n
+    gez n @print_digits
+    osp 45 CONSOLE                        ; '-'
+    neg n n
+$print_digits
+    zer cnt
+$print_divide                       ; digits, lowest first
+    mod n 10 d
+    add d 48 d
+    stx d digits cnt
+    inc cnt
+    div n 10 n
+    gtz n @print_divide
+$print_out                          ; printed highest first
+    dec cnt
+    ldx digits cnt d
+    osp d CONSOLE
+    gtz cnt @print_out
+    ljp ra

@@ -22,9 +22,27 @@ The max word (eg. `0xFFFF` for 16 bit) (SENTINEL) in an operand is an escape:
 
 | operand | meaning |
 |---|---|
-| `a == SENTINEL` | input: `mem[c] = in(port b)`. `d` is ignored |
-| `b == SENTINEL` | output: `out(port c, mem[a])`. `d` is ignored |
+| `a == SENTINEL` | input: `mem[c] = in(port b)`, then the next instruction |
+| `b == SENTINEL` | output: `out(port c, mem[a])`, then the next instruction |
 | `d == SENTINEL` | halt, when the branch is taken (the write to `c` still happens) |
+
+Each escape sits on the operand its operation does not use: input has no minuend, output no subtrahend, halt no target.
+
+### Specification
+
+- Memory is an array of words, addressed from 0. Execution starts at 0. Words are signed two's complement;
+  subtraction wraps around.
+- `a` is tested before `b`: with both equal to `SENTINEL` the instruction is an input from port `SENTINEL`.
+- `d` of an input or output is not used, but must hold the address of the next instruction (`pc + 4`).
+  esasm always writes it, so a later variant that jumps to `d` after I/O runs every program unchanged.
+- `c == SENTINEL`, and any address outside the memory (an operand, `c`, or `pc` running past the end), is undefined.
+  esasm never produces it; `es.h` with `ES_ENABLE_SAFER` stops on it; `eshw` wraps it to its RAM size.
+- Code must be in writable memory, and a write must be visible to the next instruction fetch: indirect access works
+  by rewriting operands of the following instruction (self-modifying code).
+- Ports are a separate space of `SENTINEL` + 1 words. What they do is the I/O standard, [esvm/IO.md](esvm/IO.md):
+  port 0 (device query) and port 1 (console) are on every machine, the rest is optional and can be detected.
+- `.es` files are the memory image from address 0, one word after another, each word little-endian, with the
+  word size of the machine (16 or 32 bit). Nothing in the file says the word size.
 
 ### Why OISC:
 
@@ -48,6 +66,7 @@ The max word (eg. `0xFFFF` for 16 bit) (SENTINEL) in an operand is an escape:
 
 
 `es.h` is the reference. 
-`ES_run(&pc, memory, len)` executes one instruction and returns false on halt. 
-The embedder supplies `ES_input` and `ES_output`. 
+`ES_run(&pc, memory, len, input, output)` executes one instruction and returns false on halt. 
+The embedder supplies the I/O as two functions, `ES_SWORD input(ES_UWORD port)` and `void output(ES_UWORD port, ES_SWORD data)`
+(stb style: define `ES_IMPLEMENTATION` in one file; `ES_STATIC` makes the functions `static inline`). 
 With `ES_ENABLE_SAFER`, an out-of-range access also stops the run.

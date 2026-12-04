@@ -1,0 +1,22 @@
+; echo: copies every key to the output as it is typed, until escape
+; uses only the console, so it runs on every machine (esvm/IO.md)
+; console input never waits: a read gives -1 while no key is there, so the program polls
+; (esvm reads single keys from a terminal: no echo by the terminal, no enter needed)
+
+.data
+
+port CONSOLE 1
+
+decl ch
+
+.text
+
+$loop
+    isp CONSOLE ch
+    ltz ch @loop                    ; nothing yet
+    jeq ch 27 @end                  ; escape
+    osp ch CONSOLE
+    jmp @loop
+$end
+    osp 10 CONSOLE
+    hlt

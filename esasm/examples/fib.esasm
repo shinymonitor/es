@@ -1,0 +1,23 @@
+; fibonacci: prints F(0), F(1), ... up to the last number that fits in a signed word
+; expected output for 16 bit: 24 lines, 0 1 1 2 3 5 8 ... 17711 28657
+
+.data
+
+port DEBUG 2
+
+decl a, b, t
+
+.text
+
+    zer a
+    mov 1 b
+$loop
+    osp a DEBUG
+    add a b t
+    ltz t @last
+    mov b a
+    mov t b
+    jmp @loop
+$last
+    osp b DEBUG
+    hlt

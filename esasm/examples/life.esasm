@@ -1,0 +1,170 @@
+; conway's game of life on a 64x64 torus, each cell drawn as a 3x3 block on the 256x256 screen
+; starts with an r-pentomino and two gliders; only cells that changed are redrawn
+;
+; subroutine convention (no stack, so calls cannot nest or recurse):
+;     sjp @back ra        ra = address of the label back
+;     jmp @subroutine
+;     $back
+; and the subroutine returns with   ljp ra
+;
+; ports (esvm/IO.md): 3..6 screen (x, y, color, present)
+
+.data
+
+port SCREEN_X 3
+port SCREEN_Y 4
+port SCREEN_COLOR 5
+port SCREEN_PRESENT 6
+
+var CELLS 4096
+alloc grid_a 4096
+alloc grid_b 4096
+
+; x y pairs, terminated by -1
+arr pattern 33, 32,  34, 32,  32, 33,  33, 33,  33, 34,     ; r-pentomino
+            5, 4,  6, 5,  4, 6,  5, 6,  6, 6,               ; glider
+            50, 10,  51, 11,  49, 12,  50, 12,  51, 12,     ; glider
+            -1
+
+decl src, dst, tmp, p, x, y, idx, t, v
+decl row, up, dn, xl, xr, bx, by, count, self, new
+decl j, py, r, g, b, ra
+
+.text
+
+    mov grid_a src
+    mov grid_b dst
+
+; place the pattern and draw it
+    mov pattern p
+$place
+    drd p x
+    ltz x @placed
+    inc p
+    drd p y
+    inc p
+    mul 64 y idx
+    add idx x idx
+    stx 1 src idx
+    mul 4 x bx
+    mul 4 y by
+    mov 1 new
+    sjp @placed_cell ra
+    jmp @draw_cell
+$placed_cell
+    jmp @place
+$placed
+
+; one generation per pass
+$generation
+    zer y
+    zer by
+    zer row
+    mov 4032 up                     ; row above row 0 wraps to the last row (63 * 64)
+    mov 64 dn
+$row_loop
+    zer x
+    zer bx
+    mov 63 xl                       ; column left of column 0 wraps to 63
+    mov 1 xr
+$cell_loop
+    zer count
+    add up xl t
+    ldx src t v
+    add count v count
+    add up x t
+    ldx src t v
+    add count v count
+    add up xr t
+    ldx src t v
+    add count v count
+    add row xl t
+    ldx src t v
+    add count v count
+    add row xr t
+    ldx src t v
+    add count v count
+    add dn xl t
+    ldx src t v
+    add count v count
+    add dn x t
+    ldx src t v
+    add count v count
+    add dn xr t
+    ldx src t v
+    add count v count
+
+    add row x idx
+    ldx src idx self
+
+    zer new                         ; 3 neighbours: alive, 2 neighbours: unchanged, otherwise dead
+    jeq count 3 @born
+    jeq count 2 @keep
+    jmp @store
+$born
+    mov 1 new
+    jmp @store
+$keep
+    mov self new
+$store
+    stx new dst idx
+    jeq new self @same
+    sjp @drawn ra
+    jmp @draw_cell
+$drawn
+$same
+    mov x xl                        ; slide the column window right
+    inc x
+    mov x xr
+    inc xr
+    jlt xr 64 @xr_ok
+    zer xr
+$xr_ok
+    add bx 4 bx
+    jlt x 64 @cell_loop
+
+    mov row up                      ; slide the row window down
+    mov dn row
+    add dn 64 dn
+    jlt dn CELLS @dn_ok
+    zer dn
+$dn_ok
+    add by 4 by
+    inc y
+    jlt y 64 @row_loop
+
+    mov src tmp                     ; the new generation becomes the current one
+    mov dst src
+    mov tmp dst
+
+    osp 0 SCREEN_PRESENT                         ; present
+    isp SCREEN_PRESENT t
+    eqz t @generation               ; until the window is closed
+    hlt
+
+; draws the 3x3 block of the cell at pixel (bx, by): green if new is 1, black if 0
+$draw_cell
+    zer r
+    zer g
+    zer b
+    eqz new @color_done
+    mov 255 g
+    mov 100 b
+$color_done
+    zer j
+$draw_j
+    add by j py                     ; one row of the block: 3 pixels from (bx, by + j)
+    osp bx SCREEN_X
+    osp py SCREEN_Y
+    osp r SCREEN_COLOR
+    osp g SCREEN_COLOR
+    osp b SCREEN_COLOR
+    osp r SCREEN_COLOR
+    osp g SCREEN_COLOR
+    osp b SCREEN_COLOR
+    osp r SCREEN_COLOR
+    osp g SCREEN_COLOR
+    osp b SCREEN_COLOR
+    inc j
+    jlt j 3 @draw_j
+    ljp ra

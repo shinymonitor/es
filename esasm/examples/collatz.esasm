@@ -1,0 +1,38 @@
+; collatz: which starting value below 400 has the longest chain, and how many steps it takes
+; expected output for 16 bit: 327, then 143
+
+.data
+
+port DEBUG 2
+
+var LIMIT 400
+decl start, n, steps, r, best, best_start
+
+.text
+
+    mov 1 start
+$next_start
+    mov start n
+    zer steps
+$step
+    jeq n 1 @chain_done                 ; reached 1
+    mod n 2 r
+    eqz r @even
+    mul 3 n n                   ; n = 3n + 1
+    inc n
+    jmp @counted
+$even
+    div n 2 n
+$counted
+    inc steps
+    jmp @step
+$chain_done
+    jle steps best @skip                ; not longer than the best so far
+    mov steps best
+    mov start best_start
+$skip
+    inc start
+    jlt start LIMIT @next_start
+    osp best_start DEBUG
+    osp best DEBUG
+    hlt

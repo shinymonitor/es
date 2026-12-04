@@ -1,0 +1,79 @@
+; rule 110, a one dimensional cellular automaton that is turing complete
+; one row per generation, scrolling down the 256x256 screen, single live cell in the top right corner
+;
+; the rule is a lookup table indexed by 4*left + 2*centre + right, so any other elementary
+; rule is just a different table:
+;     rule 30 :  0,1,1,1,1,0,0,0
+;     rule 90 :  0,1,0,1,1,0,1,0
+;     rule 110:  0,1,1,1,0,1,1,0
+;
+; ports (esvm/IO.md): 3..6 screen (x, y, color, present), 10..11 timer (timer, wait)
+
+.data
+
+port SCREEN_X 3
+port SCREEN_Y 4
+port SCREEN_COLOR 5
+port SCREEN_PRESENT 6
+port TIMER 10
+port TIMER_WAIT 11
+
+var WIDTH 256
+var HEIGHT 256
+alloc row_a 258                     ; one dead cell on each side
+alloc row_b 258
+arr rule 0, 1, 1, 1, 0, 1, 1, 0
+
+decl cur, nxt, tmp, x, y, l, c, r, idx, addr, v, t
+
+.text
+
+    mov row_a cur
+    mov row_b nxt
+    add cur 256 addr                ; cell 255 is stored at index 256
+    dwt 1 addr
+
+$row
+    zer x
+$cell
+    add cur x addr                  ; left, centre, right neighbours
+    drd addr l
+    inc addr
+    drd addr c
+    inc addr
+    drd addr r
+
+    eqz c @next_state
+    osp x SCREEN_X                         ; draw live cells only, the screen starts black
+    osp y SCREEN_Y
+    osp 255 SCREEN_COLOR
+    osp 190 SCREEN_COLOR
+    osp 60 SCREEN_COLOR
+
+$next_state
+    add l l idx                     ; idx = 4l + 2c + r
+    add idx c idx
+    add idx idx idx
+    add idx r idx
+    ldx rule idx v
+    add nxt x addr
+    inc addr
+    dwt v addr
+
+    inc x
+    jlt x WIDTH @cell
+
+    mov cur tmp
+    mov nxt cur
+    mov tmp nxt
+
+    osp 0 SCREEN_PRESENT                         ; present
+    inc y
+    jlt y HEIGHT @row
+
+$idle                               ; keep the window until it is closed, checking every 16 ms
+    osp 0 TIMER
+    osp 16 TIMER_WAIT
+    isp SCREEN_PRESENT t
+    eqz t @idle
+    hlt

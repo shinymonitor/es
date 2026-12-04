@@ -1,0 +1,335 @@
+; ECG heart-rate monitor, the comparison benchmark (see README.md; ecg.h is the specification)
+;
+; Needs 32-bit words, and `nsamples` and `samples` from samples.esasm (gen -esasm): the Makefile appends it.
+; Output on port 2 (debug number): one packet per beat (index, interval, heart rate, irregular, CRC-16), then the beat count.
+;
+; Written for the smallest program:
+; - `sbl a b c @l` is the ES instruction itself (c = a - b, jump if c <= 0): a subtraction and its test in one.
+;   Every value is far from the word limits (README.md), so comparisons by subtraction are exact.
+; - division and multiplication are subroutines. A call is one instruction, `sbl 0 back ret @divide`: it stores
+;   minus the return address `back` (a `var` holding the label) in ret, which is <= 0, so the jump is always taken.
+;   The subroutines do not call each other, so the one cell `ret` is the whole call stack.
+; - the ring buffers are walked with pointers, downwards from the end, and wrap out of line (element 0 is unused).
+
+.data
+
+port DEBUG 2
+
+decl n, x, t, ret
+decl da, db, dq, dr, cnt                            ; divide
+decl ma, mb, mp                                     ; multiply
+decl p6, q6, y, e, lp                               ; 1. low-pass
+decl p16, q16, ld16, hpsum, hp                      ; 2. high-pass
+decl hp1, hp2, hp3, hp4                             ; 3. derivative
+decl p30, old, mwi, m1, m2, o2                      ; 6. integration
+decl lmax, spki, npki, thr, last              ; 7. detection
+decl bt, rr, hr, irr                                ; the packet, in this order (the CRC walks them)
+decl med, v, w, i, j, k, beats                      ; 8. beat
+decl crc, p, nb, bc                                 ; CRC
+var rrn 8
+var rrc 8
+
+alloc x6 7                                          ; x[n-1..n-6]
+alloc y6 7                                          ; y[n-1..n-6]
+alloc l16 17                                        ; lp[n-1..n-16]
+alloc l32 17                                        ; lp[n-17..n-32]
+alloc sqw 31                                        ; the last 30 squares
+alloc rrb 9                                         ; the last 8 intervals
+alloc srt 9                                         ; the same, sorted
+
+; return addresses
+var r_mag @mag_div
+var r_sq @mag_mul
+var r_peak @peak_div
+var r_signal @signal_div
+var r_noise @noise_div
+var r_med @med_div
+var r_hr @hr_div
+var r_irr @irr_div
+var r_crc @crc_div
+var r_learn2 @learn_div2
+var r_learn4 @learn_div4
+
+.text
+
+    dec nsamples
+$sample
+    drd samples x
+    inc samples
+
+; 1. low-pass: lp = 2 lp[n-1] - lp[n-2] + x - 2 x[n-6] + x[n-12], as three running sums:
+;    y = x - x[n-6], e += y - y[n-6] (= x - 2 x[n-6] + x[n-12]), lp += e (e = lp - lp[n-1])
+    dec p6
+    dec q6
+    sbl p6 x6 t @lp_wrap
+$lp_ring
+    drd p6 t
+    dwt x p6
+    sub x t y
+    drd q6 t
+    dwt y q6
+    add e y e
+    sub e t e
+    add lp e lp
+
+; 2. high-pass: hpsum += lp - lp[n-32]; hp = 32 lp[n-16] - hpsum
+    dec p16
+    dec q16
+    sbl p16 l16 t @hp_wrap
+$hp_ring
+    drd p16 ld16
+    dwt lp p16
+    drd q16 t
+    dwt ld16 q16
+    add hpsum lp hpsum
+    sub hpsum t hpsum
+    shl ld16 5 t
+    sub t hpsum hp
+
+; 3. derivative: d = 2 hp + hp1 - hp3 - 2 hp4, into da for the division below
+    add hp hp da
+    add da hp1 da
+    sub da hp3 da
+    sub da hp4 da
+    sub da hp4 da
+    mov hp3 hp4
+    mov hp2 hp3
+    mov hp1 hp2
+    mov hp hp1
+
+; 4. magnitude: a = min(|d| >> 10, 4095) = min(|d / 1024|, 4095), 5. square
+    mov 1024 db
+    sbl 0 r_mag ret @divide
+$mag_div
+    abs dq ma
+    sbl ma 4095 t @mag_ok
+    mov 4095 ma
+$mag_ok
+    mov ma mb
+    sbl 0 r_sq ret @multiply
+$mag_mul
+
+; 6. moving-window integration over 30 samples
+    dec p30
+    sbl p30 sqw t @mwi_wrap
+$mwi_ring
+    drd p30 old
+    dwt mp p30
+    add mwi mp mwi
+    sub mwi old mwi
+
+; 7. detection: m2 is the candidate peak (sample n - 1), o2 the value before it, mwi the value after it
+    mov m2 o2
+    mov m1 m2
+    mov mwi m1
+    sbl n 99 t @next                ; n < 100: filters settling
+    sbl n 499 t @learn              ; n < 500: learning
+    sbl m2 o2 t @next               ; not rising into m2
+    sbl mwi m2 t @peak              ; not rising after m2
+    jmp @next
+$peak
+    sub spki npki da                ; thr = npki + (spki - npki) / 4
+    mov 4 db
+    sbl 0 r_peak ret @divide
+$peak_div
+    add dq npki thr
+    sbl m2 thr t @noise
+    sbl last 0 t @signal            ; no beat yet (last > 0 after the first): no refractory period
+    sub n last t
+    sbl t 41 t @noise               ; (n - 1) - last <= 40
+$signal
+    sub m2 spki da
+    mov 8 db
+    sbl 0 r_signal ret @divide
+$signal_div
+    add spki dq spki
+    sub n 1 bt
+
+; 8. a beat at sample bt
+    sbl last 0 t @first
+    sub bt last rr
+    mov bt last
+    stx rr rrb rrn
+    sbl rrn 1 rrn @rr_wrap
+$rr_ring
+    sbl rrc 1 rrc @full             ; 8 intervals known
+    jmp @packet
+$full
+
+    mov 1 i                         ; insertion sort of rrb[1..8] into srt[1..8]
+$sort_outer
+    ldx rrb i v
+    mov i j
+$sort_inner
+    sbl j 1 k @sort_place           ; k = j - 1, j = 1: the front
+    ldx srt k w
+    sbl w v t @sort_place
+    stx w srt j
+    mov k j
+    jmp @sort_inner
+$sort_place
+    stx v srt j
+    inc i
+    sbl i 8 t @sort_outer
+
+    ldx srt 4 da                    ; median of 8
+    ldx srt 5 t
+    add da t da
+    mov 2 db
+    sbl 0 r_med ret @divide
+$med_div
+    mov dq med
+    mov 12000 da                    ; 60 s * 200 Hz / interval
+    mov med db
+    sbl 0 r_hr ret @divide
+$hr_div
+    mov dq hr
+    mov med da
+    mov 4 db
+    sbl 0 r_irr ret @divide
+$irr_div
+    zer irr
+    sub rr med t
+    abs t t
+    sbl t dq t @packet
+    mov 1 irr
+
+$packet                             ; CRC over the low 16 bits of bt, rr, hr, irr, low byte first
+    mov 65535 crc
+    adr bt p
+    mov 256 db
+    mov -3 k
+$crc_word
+    drd p da
+    inc p
+    mov -1 nb
+$crc_byte                           ; dr = the next byte, from the bottom
+    sbl 0 r_crc ret @divide
+$crc_div
+    mov dq da
+    mov -7 bc
+$crc_bit                            ; from the top: the feedback is (crc bit 15) xor (byte bit 7)
+    add crc crc crc
+    add dr dr dr
+    sbl dr 255 t @crc_zero          ; byte bit clear
+    sub dr 256 dr
+    sbl crc 65535 t @crc_xor        ; crc bit clear: feedback
+    sub crc 65536 crc
+    jmp @crc_next
+$crc_zero
+    sbl crc 65535 t @crc_next       ; crc bit clear: no feedback
+    sub crc 65536 crc
+$crc_xor
+    xor crc 0x1021 crc
+$crc_next
+    sbl bc -1 bc @crc_bit
+    sbl nb -1 nb @crc_byte
+    sbl k -1 k @crc_word
+
+    osp bt DEBUG
+    osp rr DEBUG
+    osp hr DEBUG
+    osp irr DEBUG
+    osp crc DEBUG
+    inc beats
+
+$next
+    inc n
+    sbl n nsamples t @sample
+    osp beats DEBUG
+    hlt
+
+$noise
+    sub m2 npki da
+    mov 8 db
+    sbl 0 r_noise ret @divide
+$noise_div
+    add npki dq npki
+    jmp @next
+
+$learn
+    sbl mwi lmax t @learn_max
+    mov mwi lmax
+$learn_max
+    sbl 499 n t @learn_end
+    jmp @next
+$learn_end                          ; spki = max / 2, npki = max / 8 = spki / 4
+    mov lmax da
+    mov 2 db
+    sbl 0 r_learn2 ret @divide
+$learn_div2
+    mov dq spki
+    mov dq da
+    mov 4 db
+    sbl 0 r_learn4 ret @divide
+$learn_div4
+    mov dq npki
+    jmp @next
+
+$first                              ; the first beat only sets the reference
+    mov bt last
+    jmp @next
+
+$lp_wrap                            ; the pointers start at 0, so this also sets them up
+    add x6 6 p6
+    add y6 6 q6
+    jmp @lp_ring
+$hp_wrap
+    add l16 16 p16
+    add l32 16 q16
+    jmp @hp_ring
+$mwi_wrap
+    add sqw 30 p30
+    jmp @mwi_ring
+$rr_wrap
+    mov 8 rrn
+    jmp @rr_ring
+
+; dq = da / db, dr = da % db, like C (rounds toward zero, dr has the sign of da), for db > 0 and |da| < 2^30.
+; Binary long division over the bits of |da| from the top, after skipping its leading zeros; the quotient bits
+; enter dq from the bottom as the dividend bits leave it at the top.
+$divide
+    zer dr
+    abs da dq
+    mov -31 cnt                     ; 32 bits
+$div_skip
+    sbl dq 0 t @div_bit             ; top bit set (or dq = 0)
+    add dq dq dq
+    sbl cnt -1 cnt @div_skip
+$div_bit                            ; dr = 2 dr + (top bit of dq)
+    sbl dq -1 t @div_one            ; exact: |da| < 2^30 leaves a zero bit under the top, so dq is never 0x7FFFFFFF
+    sbl 0 dr t @div_shift           ; t = -dr, always taken
+$div_one
+    sbl -1 dr t @div_shift          ; t = -1 - dr, always taken
+$div_shift
+    sub dr t dr
+    add dq dq dq
+    sbl db dr t @div_take           ; dr >= db
+    jmp @div_next
+$div_take
+    sub dr db dr
+    inc dq
+$div_next
+    sbl cnt -1 cnt @div_bit
+    sbl 0 da t @return              ; da >= 0
+    neg dq dq
+    neg dr dr
+$return                             ; to -ret
+    neg ret t
+    ljp t
+
+; mp = ma * mb (wraps), for 0 <= ma < 4096: over the 12 bits of ma from the top.
+$multiply
+    zer mp
+    mov -11 cnt                     ; 12 bits
+$mul_bit
+    add mp mp mp
+    add ma ma ma
+    sbl 4095 ma t @mul_one          ; the bit that reached 4096 is set
+    jmp @mul_next
+$mul_one
+    sub ma 4096 ma
+    add mp mb mp
+$mul_next
+    sbl cnt -1 cnt @mul_bit
+    jmp @return

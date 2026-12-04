@@ -1,29 +1,32 @@
+; software stack functions
+
 .data
-decl r0, r1, r2, r3
-decl a0, a1, a2, a3
-alloc call_stack 10
-decl call_stack_ptr
+
+port DEBUG 2
+
+decl arg0, arg1, result
+
+alloc CALL_STACK 64
+decl CALL_STACK_HOLD
 
 .text
 
-mov call_stack call_stack_ptr
-jmp @main
-
-$add_function
-    add a0 a1 a2
-    dec call_stack_ptr
-    drd call_stack_ptr r1
-    ljp r1
 $main
-    mov 34 a0
-    mov 33 a1
+    mov 34 arg0
+    mov 33 arg1
 
-    sjp @ret r1
-    dwt r1 call_stack_ptr
-    inc call_stack_ptr
-    jmp @add_function
-    $ret
+    cal @add_function CALL_STACK_HOLD
 
-    osp a2 31
+    osp result DEBUG
 
     hlt
+
+$add_function
+    dwt CALL_STACK_HOLD CALL_STACK 
+    inc CALL_STACK
+    
+    add arg0 arg1 result
+    
+    dec CALL_STACK 
+    drd CALL_STACK CALL_STACK_HOLD 
+    ljp CALL_STACK_HOLD

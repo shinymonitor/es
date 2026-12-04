@@ -3,7 +3,7 @@
 Assembler for ES
 
 ```
-source --> esasm (3 passes: data and literals, labels, code) --> raw binary, loaded at address 0
+source --> esasm (2 passes: data, literals and labels, then code) --> raw binary, loaded at address 0
 ```
 
 ```
@@ -33,25 +33,26 @@ var  n 10              ; variable with a value (signed, decimal)
 var  h @handler        ; variable holding the address of a label
 arr  t 1, -2, @l       ; array: t holds the address of element 0
 alloc buf 64           ; zeroed array of 64 words, buf holds the address of element 0
+port DEBUG 2           ; a name for port 2 (no memory), usable wherever a port number is
 
 .text
 $loop                  ; label
     add a b a          ; a = a + b
     dec n
     gtz n @loop        ; @ uses a label
-    osp a 31           ; out(port 31, a)
+    osp a DEBUG        ; out(port 2, a): debug number output, esvm/IO.md
     hlt
 ```
 
 - `.data` and `.text` can appear any number of times and in any order; all data is placed before all code.
 - Numbers are decimal, hex (`0x1F`) or binary (`0b1010`), with an optional `-` and `_` as a digit separator (`1_000`). Data values must fit a signed word; port numbers are unsigned.
 - A number used as an operand becomes a constant cell shared by every use of the same spelling.
-- Identifiers are `[A-Za-z_][A-Za-z0-9_]*` and cannot be a keyword. Variables and labels have separate namespaces.
+- Identifiers are `[A-Za-z_][A-Za-z0-9_]*` and cannot be a keyword. Variables, labels and ports have separate namespaces.
 - Labels can be used before they are defined.
 
 ## Instructions
 
-Operands: `a b c` are variables; where noted, a number is also accepted. `@l` is a label. `port` is a literal port number.
+Operands: `a b c` are variables; where noted, a number is also accepted. `@l` is a label. `port` is a port number or a name declared with `port`.
 Count is the number of ES instructions emitted.
 
 ### Arithmetic
@@ -88,8 +89,15 @@ Count is the number of ES instructions emitted.
 | `ltz lez eqz gez gtz a @l` | jump if `a <, <=, ==, >=, > 0` | 3, 1, 2, 3, 2 |
 | `sjp @l v` | `v` = address of label `l` | 1 |
 | `ljp v` | jump to the address in `v` | 2 |
+| `cal @l r` | call: `r` = the address after the `cal`, jump to `l`; return with `ljp r` | 2 |
+| `sbl a b c @l` | the ES instruction itself: `c = a - b`, jump if `c <= 0` (wraps around like `sub`) | 1 |
 
 `jlt`..`jgt` accept numbers for `a` and `b`. Prefer `lez` and the other zero tests when comparing against 0: they are much shorter.
+`sbl` is a subtraction and its test in one instruction, for code where the values are far from the word limits
+(`sbl i 1 i @l`: `i--`, jump if `i <= 0`). `cal` needs no label at the call site: the return address is a word of
+the `cal` itself. With a negated return address `sbl` is also a one-instruction call:
+`sbl 0 back ret @f` stores `-back` (`var back @l`) in `ret` and always jumps, and `f` returns with `neg ret t` and
+`ljp t` (`eshw/research/ecg/ecg.esasm`).
 
 ### Memory
 

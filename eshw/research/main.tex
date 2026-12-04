@@ -1,0 +1,528 @@
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{epstopdf}
+\usepackage{url}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{moresize}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\newgeometry{vmargin={16mm, 16mm}, hmargin={24mm,24mm}} 
+
+\begin{document}
+
+\title{OISC computing for hyper constrained applications}
+\author{Arin Upadhyay}
+\date{January 2026}
+
+\includegraphics[]{agh_logo_z.eps}\\
+\rule{30mm}{0pt}
+\large \text{Wydział Elektrotechniki, Automatyki, Informatyki i Inżynierii Biomedycznej}\\
+\rule{\textwidth}{3pt}\\
+\rule[2ex]{\textwidth}{1pt}\\
+\vspace{7ex}
+\begin{center}
+    {\LARGE \text{Praca Dyplomowa}}\\
+    \vspace{13ex}
+    {\LARGE \text{Arin Upadhyay}}\\
+    \vspace{3ex}
+    {\large kierunek studiów: Computer Science}\\
+    \vspace{10ex}
+    {\HUGE \text{OISC computing for hyper constrained applications}}\\
+    \vspace{14ex}
+    {\LARGE Opiekun: Dr. Andrzej Skoczeń}\\
+    \vspace{22ex}
+    {\large \text{Kraków, 2026}}
+\end{center}
+
+\newpage
+
+\tableofcontents
+
+\newpage
+
+\section{Abstract}
+
+As computing scales down to the micrometer level for applications such as autonomous nanobots, smart dust, and bio-compatible medical implants, the energy and silicon area constraints become extreme. 
+Current architectures like finite state machines offer minimal area but lack reprogrammability and get harder to program as complexity increases, on the other hand standard RISC architectures (e.g. ARM, RISC V) have significant overhead due to instruction decoding, branch prediction, call stacks, out-of-order execution logic and other complexities. 
+
+This thesis proposes ES (Evolved Subleq), a One Instruction Set Computer (OISC) of the Subleq family with a non-destructive destination operand and input, output and halt encoded as escape values in the operands. The CPU, an assembler, an emulator, a desktop runtime, an I/O standard and an FPGA build were implemented. ES was compared against the smallest RISC-V core (SERV), a conventional small RISC-V core (PicoRV32) and a hand-written FSM on one benchmark, an ECG heart-rate monitor. All five implementations produce identical output. The 32-bit ES CPU needs 870 NAND2 gate equivalents: 2.1 times fewer than SERV, 4 times fewer than the FSM written for the benchmark, and 25 times fewer than PicoRV32, and it needs 2.9 times fewer clock cycles than SERV. Its weakness is code density: the program is 2.3 times larger than the RV32I one, so once its memory is counted, ES is the largest design. Power and maximum clock frequency are not measured yet.
+
+\section{Introduction}
+
+\subsection{Background and motivation}
+The development of microscale computing devices, such as the Michigan Micro Mote (M3), has demonstrated the potential in environments previously inaccessible to electronics. However, scaling these devices further down to the cellular level (nanobots) introduces severe constraints. 
+
+To circumvent this, researchers have revisited the concept of the One Instruction Set Computer (OISC), also known as the Ultimate RISC (URISC). OISC architectures operate on the premise that a single, sufficiently powerful instruction can compose all other logical operations. OISCs typically fall into three categories:
+\begin{itemize}
+    \item \textsc{Transport Triggered:} Rely on a MOVE instruction where computation happens as a side effect of data movement.
+    \item \textsc{Bit Manipulation:} Such as BitBitJump, which operate with bitwise operations.
+    \item \textsc{Arithmetic-based:} Such as SUBLEQ (Subtract and Branch if Less-Equal).
+\end{itemize}
+Among these, arithmetic based offers the optimal balance for control logic. By combining arithmetic, data movement, and control flow into a single atomic operation, it minimizes the instruction count for algorithmic tasks compared to bit-wise OISCs, while avoiding the complex interconnects required by TTAs.
+\subsection{Problem statement}
+Designers of microscale systems currently face a trade-off:
+\begin{itemize}
+    \item \textsc{Efficiency (FSM):} Use hardwired logic circuits. These are extremely small and power-efficient but cannot be updated post-deployment. If a medical implant needs a parameter adjustment, it must be physically replaced.
+    \item \textsc{Flexibility (RISC):} Use a microcontroller. This allows software updates, but the physical size and thermal noise generation are often too high for biological integration.
+\end{itemize}
+
+\subsection{Hypothesis}
+
+A novel Subleq family OISC can achieve Turing-complete reprogrammability with a gate count approaching that of a fixed-function FSM and offers a simpler alternative to RISC for hyper constrained applications.
+
+Two further claims often made for OISCs are treated here as hypotheses, not as facts:
+\begin{itemize}
+    \item \textsc{Efficiency:} a smaller core uses less energy per task. This depends on the memory as much as on the core: an ES instruction makes up to seven memory accesses.
+    \item \textsc{Parallelism:} many small cores fit on one chip. This depends on memory bandwidth, which the cores would share.
+\end{itemize}
+This thesis measures gate count, code density and clock cycles. Energy per task, including the memory, is left to future work.
+
+\section{Literature}
+
+\begin{itemize}
+    \item \textsc{Micro-Scale Computing:} Research by Blaauw et al. on the Michigan Micro Mote ($M^3$) establishes the baseline power and size constraints for mm-scale computing  \cite{blaauw2015}. The $M^3$ achieves its form factor by stacking dies (solar, battery, logic) and utilizes an ARM Cortex-M0+ core. Although M0+ is considered energy-efficient for general embedded systems, its complexity prevents further scaling down. The core has approximately 12,000 to 15,000 logic gates and a large portion of silicon and clocks for components that we can eliminate with OISC like instruction decoding, pipeline management, register file overhead, and complex interrupt controllers.
+    \item \textsc{OISC Architecture:} The concept of the One Instruction Set Computer (OISC), or "Ultimate RISC," was formalized by researchers such as F. Jones \cite{jones1988} and B. Parhami \cite{parhami1988}. They demonstrated that a single instruction, if sufficiently versatile, provides Turing completeness. Jones argued that for specific workloads, the simplified control logic of OISC could outweigh the penalty of lower code density which we aim to validate physically.
+    \item \textsc{OISC Implementations:} Existing implementations \cite{hackaday2025} \cite{shulaker2013} \cite{mazonka2011} \cite{kissner2024} rely on Memory Mapped or Interrupt based I/O which re-introduces complexity because of complex memory controller or state saving logic.
+\end{itemize}
+
+\section{Methodology}
+
+\subsection{Architecture}
+
+This design is called ES (Evolved Subleq) and is a fork of traditional 3 operand subleq.
+The instruction \texttt{a b c d} computes $c = a - b$ and jumps to $d$ if $c \le 0$, otherwise execution continues with the next instruction (Figure~\ref{fig:instruction}).
+The largest unsigned word, all bits set (\texttt{0xFFFF} for 16-bit words, \texttt{0xFFFFFFFF} for 32-bit words), is called SENTINEL and is an escape when it appears in an operand:
+\begin{itemize}
+    \item \texttt{a == SENTINEL}: input, $\mathrm{mem}[c] = \mathrm{in}(\text{port } b)$.
+    \item \texttt{b == SENTINEL}: output, $\mathrm{out}(\text{port } c, \mathrm{mem}[a])$.
+    \item \texttt{d == SENTINEL}: halt, when the branch is taken (the write to $c$ still happens).
+\end{itemize}
+Each escape sits on the operand that its operation does not use: input has no minuend, output has no subtrahend, and halt has no branch target. The destination $c$ is used by every operation (input writes to it, output uses it as the port number), so it has no escape.
+
+\begin{figure}[htbp]
+\centering
+% the ES instruction: four words, and the escape each operand can hold
+\begin{tikzpicture}[
+    word/.style={draw, minimum width=22mm, minimum height=8mm, font=\ttfamily},
+    note/.style={font=\footnotesize, align=center, text width=30mm}]
+  \node[word] (a) {a};
+  \node[word, right=0mm of a] (b) {b};
+  \node[word, right=0mm of b] (c) {c};
+  \node[word, right=0mm of c] (d) {d};
+  \node[above=1mm of a, font=\footnotesize] {minuend};
+  \node[above=1mm of b, font=\footnotesize] {subtrahend};
+  \node[above=1mm of c, font=\footnotesize] {destination};
+  \node[above=1mm of d, font=\footnotesize] {branch target};
+  \node[note, below=6mm of a] (na) {SENTINEL:\\ input, $\mathrm{mem}[c] = \mathrm{in}(b)$};
+  \node[note, below=6mm of b] (nb) {SENTINEL:\\ output, $\mathrm{out}(c, \mathrm{mem}[a])$};
+  \node[note, below=6mm of c] (nc) {never SENTINEL\\ (undefined)};
+  \node[note, below=6mm of d] (nd) {SENTINEL:\\ halt when taken};
+  \foreach \x in {a, b, c, d} \draw[-{Stealth}] (\x.south) -- (n\x.north);
+\end{tikzpicture}
+\caption{The ES instruction and the escape value each operand can hold.}
+\label{fig:instruction}
+\end{figure}
+
+\subsection{Specification}
+
+The following rules complete the definition. They describe what all implementations already do and close the cases a short definition leaves open:
+\begin{itemize}
+    \item Memory is an array of signed two's complement words, addressed from 0. Execution starts at address 0, and subtraction wraps around.
+    \item $a$ is tested before $b$: an instruction with both equal to SENTINEL is an input from port SENTINEL.
+    \item The $d$ operand of an input or output instruction is not used, but must hold the address of the next instruction. A later variant that jumps to $d$ after I/O would then run every existing program unchanged.
+    \item $c$ equal to SENTINEL, and any address outside the memory, is undefined. The assembler never produces it.
+    \item Code must be in writable memory, and a write must be visible to the next instruction fetch, because indirect memory access is done by rewriting operands of the following instruction (self-modifying code).
+    \item Ports form a separate space of SENTINEL$+1$ addresses. What the ports do is defined by the I/O standard (Section~\ref{sec:iostandard}).
+    \item A binary (\texttt{.es} file) is the memory image from address 0, one word after another, each word little-endian, with the word size of the machine.
+\end{itemize}
+
+\subsection{Design decisions}
+
+\begin{itemize}
+    \item \textsc{Operand count:} Operands $a$ and $b$ are the minimum for a subtraction. Subleq overwrites $b$, so the result destroys an operand and needs cleared temporary cells. A separate destination $c$ makes the instruction non-destructive. 
+    The price is 4 words per instruction instead of 3, and one more fetch state in the CPU, which is entered only when the branch is taken. In return, programs need fewer instructions, because copies and cleared temporaries are no longer needed. Whether they also need fewer words than subleq has not been measured; against RISC-V, ES code is much larger (Section~\ref{sec:results}).
+ 
+    \item \textsc{I/O by escapes:} Input and output are encoded inside the instruction by the escape value, instead of mapping devices into the memory. This was chosen for three reasons:
+    \begin{itemize}
+    \item The ports are a separate address space of a full word, so all of the memory stays memory and the CPU needs no address decoder and no arbitration between memory and devices. The cost is one unusable address, SENTINEL.
+    \item No opcode bits are needed, so the single instruction format is kept, and an escape is detected by one comparison with a constant (a single wide AND gate).
+    \item An I/O instruction is a normal instruction with a fixed length of 5 cycles, and an explicit \texttt{io} pin tells the outside world that an access is a device access.
+    \end{itemize}
+    Memory-mapped I/O would cost about the same in hardware (a comparator on the address instead of on the operand) but every input that a program tests would need one more instruction to copy it. The escapes are therefore a small, but not a decisive, advantage; the larger point is that they keep the memory a plain array.
+
+    \item \textsc{No wait signal and no interrupts:} The CPU has no ready input. A device must answer in the same clock cycle, or stop the CPU's clock until it can, which the FPGA build does (Section~\ref{sec:fpga}). Slow devices are otherwise polled by software. This keeps the CPU a simple state machine with no stall logic. There are no interrupts, which avoids the state saving they require, and memory-mapped and interrupt-driven I/O are what the existing implementations in the literature use.
+\end{itemize}
+
+The design has costs, which follow from the same decisions:
+\begin{itemize}
+    \item Code cannot run from ROM or flash, because indirect access rewrites the code.
+    \item There are no interrupts: events are found by polling, or a device stops the clock.
+    \item Self-modifying code is not reentrant and makes a pipelined implementation harder, since the macros patch the instruction that is fetched next.
+    \item Four words per instruction, and macros of up to 37 instructions for multiplication and division, make programs large.
+\end{itemize}
+
+\subsection{I/O standard}
+\label{sec:iostandard}
+
+The instruction set only says that ports exist. What each port does is defined by a separate I/O standard, so that one binary runs on the emulator, the hardware testbench and the FPGA board, and later on other machines. The standard was designed for the smallest possible hardware:
+\begin{itemize}
+    \item Only two devices are required: a device query on port 0 and a character console on port 1. On real hardware the console is a serial line (UART), in an emulator the terminal.
+    \item Every other device is optional. Writing a port number to port 0 selects it, and reading port 0 returns the type of the device whose first port that is, or 0 if there is none. The selected port 0 returns the version of the standard. A program checks the recommended port of a device first and scans the port space only if it is not there.
+    \item A type number names one device with its exact protocol. Devices that need several ports use consecutive ports.
+    \item No device needs more than registers, counters and comparators, and nothing requires bit operations from the program, since they cost ES up to 22 instructions per word.
+    \item Console input never waits (it returns $-1$ when no character is there), because waiting can be built from polling in software but not the other way round. Console output never loses a character: the machine stops the CPU until it can take it.
+\end{itemize}
+Table~\ref{tab:io} lists the devices of version 1 at their recommended ports. The screen takes a pixel as three writes (red, green, blue) to one port and advances the position by itself, so a full frame is 3 writes per pixel. The keyboard returns the state of the selected key and selects the next one, so one key costs two accesses and a scan of $n$ keys $n+1$. The storage is a flat array of words with a 32-bit address, written as two 16-bit halves so that the protocol is the same for both word sizes; each read or write of a word advances the address.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+port & device (type) & in & out \\
+\midrule
+0 & query (required) & type of the selected port & select a port \\
+1 & console (1, required) & next character, $-1$ if none & character \\
+2 & debug number (2) & -- & print a number \\
+3--6 & screen (3) & width, height, --, closed & x, y, colour channel, present \\
+7 & keyboard (4) & state of the key, next key & select a key \\
+8--9 & random numbers (5) & seed source, value & seed, modulus \\
+10--11 & timer (6) & milliseconds, -- & reset, wait until \\
+12--14 & storage (7) & size (high, low half), word & address (high, low half), word \\
+\bottomrule
+\end{tabular}
+\caption{The devices of the ES I/O standard, version 1, at their recommended ports.}
+\label{tab:io}
+\end{table}
+
+\subsection{Synthesis and benchmarking}
+\label{sec:method}
+
+The hardware is described in SystemVerilog, simulated with Icarus Verilog and synthesized with yosys. ES is compared against three designs running the same program:
+\begin{itemize}
+    \item SERV \cite{serv}, a bit-serial RV32I core and the smallest RISC-V implementation, with its register file in RAM;
+    \item PicoRV32 \cite{picorv32}, a small multi-cycle RV32I core with its register file in flip-flops, also with the multiply and divide extension (RV32IM);
+    \item a finite state machine written by hand for the benchmark, with its own datapath.
+\end{itemize}
+
+\paragraph{Gate count} Every design goes through the same flow: generic synthesis, flattened; flip-flops legalized to plain D flip-flops; the logic mapped by ABC \cite{abc} to two-input NAND and NOR gates and inverters; and the transistors counted with the CMOS model of yosys (NAND2 and NOR2 4, NOT 2, D flip-flop 16). One gate equivalent (GE) is one NAND2, i.e.\ 4 transistors. The RAM is outside the top module of every design and is not counted; it is reported separately as memory bits.
+
+\paragraph{Clock cycles} Each design runs in a testbench with a RAM that answers in the same cycle (no wait states), and the cycles are counted from reset to the last output word.
+
+\paragraph{Code density} For ES, the program image without the input data; for RISC-V, the \texttt{.text} section of the linked program, compiled with \texttt{clang -Os} including the startup code and, for RV32I, the software multiplication and division.
+
+\paragraph{Fairness} Every hardware accelerator is counted: ES, RV32I and the FSM have no multiplier, and RV32IM is the comparison with one. The register file is reported for both RISC-V cores. Memory bits are reported next to the gates, because a design with a small core and a large program may be larger overall.
+
+\section{Implementation}
+\subsection{Assembler, Emulator and programs}
+ES has one instruction, so every other instruction a programmer uses is a macro.
+The toolchain therefore consists of three parts: the assembler, a reference emulator, and a desktop runtime, all of them written in C. 
+
+\paragraph{Assembler}
+The assembler fills the memory image in a fixed layout. The first instruction jumps to the code, followed by the constants that the macros use and a few scratch cells; data and code follow (Table~\ref{tab:image}).
+\begin{table}[htbp]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+words & content \\
+\midrule
+0--3 & \texttt{Z Z Z entry}, the first instruction: a jump to the code \\
+4--6 & constants \texttt{Z} $= 0$, \texttt{M} $= -1$, \texttt{O} $= 1$ \\
+7 & \texttt{W} $= 1 - $ word size, the start of the loop counter of the bitwise macros \\
+8--13 & scratch cells \texttt{P Q R S T U}, used by the macros \\
+14\dots & data, number literals and address cells, then code \\
+\bottomrule
+\end{tabular}
+\caption{The memory image produced by the assembler.}
+\label{tab:image}
+\end{table}
+
+The two passes follow from this layout. The first pass places the data section (variables, initialised variables, arrays and zeroed buffers) and collects the numeric literals, because a number used as an operand becomes a shared constant cell. It also adds up the size of every instruction, which is fixed by its name, so each label gets its offset from the start of the code; once the data is complete, the code start is added to every label. The second pass emits the code and resolves the label references. The output is written little-endian on every host.
+ 
+The instruction set that the programmer sees is a library of macros. Each macro is a table of \texttt{\{a, b, c, d\}} rows, so tuning one means editing a row. Because every ES instruction takes about the same number of cycles (5 to 7), the cost of a macro is its number of ES instructions. Macros read their sources before they write the destination, so \texttt{add a a a} is safe. The main groups are listed in Table~\ref{tab:macros}. The comparisons \texttt{jlt} to \texttt{jgt} are exact over the whole range of a word, which costs up to 11 instructions; the tests against zero (\texttt{ltz} to \texttt{gtz}) cost 1 to 3, and a program whose values are far from the limits of a word can compare by a subtraction and a test against zero.
+ 
+\begin{table}[htbp]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+macro & effect & ES instructions \\
+\midrule
+\texttt{add}, \texttt{sub} & $c = a + b$, $c = a - b$ & 2, 1 \\
+\texttt{mov}, \texttt{neg}, \texttt{abs} & $b = a$, $b = -a$, $b = |a|$ & 1, 1, 3 \\
+\texttt{zer}, \texttt{inc}, \texttt{dec} & $a = 0$, $a{+}{+}$, $a{-}{-}$ & 1 \\
+\texttt{mul}, \texttt{div}, \texttt{mod} & product, quotient, remainder (loops) & 19, 37, 36 \\
+\texttt{min}, \texttt{max}, \texttt{swp} & minimum, maximum, exchange & 13, 13, 3 \\
+\texttt{not}, \texttt{and}, \texttt{lor}, \texttt{xor} & bitwise (loop over the bits) & 1, 20, 19, 22 \\
+\texttt{shl}, \texttt{shr} & shifts & 9, 17 \\
+\texttt{jmp} & jump & 1 \\
+\texttt{jlt}, \texttt{jle}, \texttt{jeq}, \texttt{jne}, \texttt{jge}, \texttt{jgt} & exact comparison of two values & 11, 10, 3, 3, 10, 11 \\
+\texttt{ltz}, \texttt{lez}, \texttt{eqz}, \texttt{gez}, \texttt{gtz} & comparison with zero & 3, 1, 2, 3, 2 \\
+\texttt{sjp}, \texttt{ljp}, \texttt{adr} & address of a label or variable, jump to an address & 1, 2, 1 \\
+\texttt{sbl} & the ES instruction itself: $c = a - b$, jump if $c \le 0$ & 1 \\
+\texttt{drd}, \texttt{dwt} & indirect read and write through an address & 2 \\
+\texttt{ldx}, \texttt{stx} & array element read and write & 4 \\
+\texttt{isp}, \texttt{osp}, \texttt{ivp}, \texttt{ovp} & input and output, port literal or from a variable & 1, 1, 2, 2 \\
+\texttt{hlt} & halt & 1 \\
+\bottomrule
+\end{tabular}
+\caption{Macro instructions of the assembler.}
+\label{tab:macros}
+\end{table}
+ 
+ES has no registers and no stack. State is the memory and the program counter, and indirect access is done by patching an operand of a later instruction (self-modifying code), which the \texttt{drd}, \texttt{dwt}, \texttt{ldx}, \texttt{stx}, \texttt{ljp}, \texttt{ivp} and \texttt{ovp} macros wrap. A subroutine is called by storing the return address with \texttt{sjp} and returns with \texttt{ljp}; without a stack, calls cannot nest or recurse. The bare instruction, \texttt{sbl}, makes the call a single instruction: \texttt{sbl 0 back ret @f} stores minus the return address, which is never positive, so the branch is always taken, and the subroutine negates it before returning. One return cell is then the whole call stack, as long as subroutines do not call each other.
+ 
+\paragraph{Emulator}
+The reference emulator, \texttt{es.h}, is a single C header that executes one instruction per call, for 16-bit or 32-bit words. It is the executable form of the specification: the hardware and every other tool are checked against it. The embedding program supplies the input and output functions, and an optional safe mode stops on any access outside the memory instead of leaving it undefined.
+
+The desktop runtime, \texttt{esvm}, implements the I/O standard on top of it. The screen and keyboard use a small windowing library written for the project, with back ends for X11, Wayland, the Linux framebuffer, Windows and SDL. The window opens at the first access to the screen or keyboard, so console programs never open one.
+ 
+\paragraph{Programs}
+The example programs cover the console (hello world, Fibonacci numbers, FizzBuzz, prime numbers, the Collatz problem, sorting, the digits of $e$, an echo of the input), the screen (the Mandelbrot set, Conway's game of life, the rule 110 cellular automaton and the Doom fire effect) and the I/O standard itself (a program that lists the devices of the machine using only the required devices, printing numbers in software). A self-test program checks every macro at the limits of the word for both word sizes and returns a single 0 when all checks pass.
+
+\subsection{SystemVerilog}
+\label{sec:hw}
+
+The CPU, \texttt{es.sv}, is parameterised by the word size. It has three registers, the program counter \texttt{pc}, the pointer \texttt{ptr} and the accumulator \texttt{acc}, and one memory access per clock cycle. A word read from the memory can be used as an address only one cycle later, so each operand is first fetched into \texttt{ptr}, which then addresses the next access, while \texttt{acc} holds $a - b$. The control is a 14-state FSM (Figure~\ref{fig:states}). An instruction takes 6 cycles, 7 when the branch is taken (the extra cycle fetches $d$), and an input or output 5.
+
+\begin{figure}[htbp]
+\centering
+% the control FSM of es.sv: one memory access per state
+\begin{tikzpicture}[
+    st/.style={draw, rounded corners, minimum width=15mm, minimum height=7mm, font=\scriptsize\ttfamily},
+    lbl/.style={font=\scriptsize, midway},
+    >={Stealth}, node distance=5mm and 6mm]
+  \node[st] (fa) {FETCH\_A};
+  \node[st, right=of fa] (ra) {READ\_A};
+  \node[st, right=of ra] (fb) {FETCH\_B};
+  \node[st, right=of fb] (rb) {READ\_B};
+  \node[st, right=of rb] (fc) {FETCH\_C};
+  \node[st, right=of fc] (wr) {WRITE};
+  \node[st, below=12mm of wr] (fd) {FETCH\_D};
+  \node[st, left=of fd] (ht) {HALT};
+  \node[st, above=16mm of fa] (ip) {IN\_PORT};
+  \node[st, right=of ip] (ir) {IN\_READ};
+  \node[st, right=of ir] (id) {IN\_DST};
+  \node[st, right=of id] (iw) {IN\_WRITE};
+  \node[st, below=12mm of fb] (op) {OUT\_PORT};
+  \node[st, left=of op] (ow) {OUT\_WRITE};
+
+  \draw[->] (fa) -- (ra);
+  \draw[->] (ra) -- (fb);
+  \draw[->] (fb) -- (rb);
+  \draw[->] (rb) -- (fc);
+  \draw[->] (fc) -- (wr);
+  \draw[->] (wr) -- node[lbl, right] {$c \le 0$} (fd);
+  \draw[->] (wr.north) to[out=160, in=20, looseness=0.6] node[lbl, above] {$c > 0$} (fa.north east);
+  \draw[->] (fd) -- node[lbl, above] {$d$ = S} (ht);
+  \draw[->] (fd.south) to[out=-150, in=-90] node[lbl, below, pos=0.3] {else} (fa.south);
+
+  \draw[->] (fa) -- node[lbl, left] {$a$ = S} (ip);
+  \draw[->] (ip) -- (ir);
+  \draw[->] (ir) -- (id);
+  \draw[->] (id) -- (iw);
+  \draw[->] (iw.north) -- ++(0,4mm) -| ([xshift=-5mm]ip.west) |- (fa.west);
+
+  \draw[->] (fb) -- node[lbl, right] {$b$ = S} (op);
+  \draw[->] (op) -- (ow);
+  \draw[->] (ow) -- (fa);
+\end{tikzpicture}
+\caption{The control FSM of the ES CPU. S stands for SENTINEL. Every state makes one memory or port access.}
+\label{fig:states}
+\end{figure}
+
+The CPU's pins are the address, a bidirectional data bus, a read/write pin, an \texttt{io} pin that marks a port access and a halted pin. The microcontroller module \texttt{mcu} adds the RAM and a loader that writes the RAM while the CPU is held in reset. The RAM is synchronous so that it maps to block RAM on an FPGA; it is clocked on the falling edge, so it samples the address half a cycle after the CPU sets it and the CPU sees it as an asynchronous memory. The gate count of the CPU alone is 461~GE with 16-bit words (55 flip-flops) and 870~GE with 32-bit words (103 flip-flops).
+
+A testbench loads an assembled program into the RAM, implements part of the I/O standard (query, console, debug number and random numbers) and counts the cycles and instructions. The self-test and the benchmark give the same output as the emulator for both word sizes.
+
+\subsection{FPGA}
+\label{sec:fpga}
+
+The FPGA build targets the Xilinx AC701 board (Artix-7) with 32-bit words and 64K words of block RAM (Figure~\ref{fig:ac701}). The board has no devices of its own. A module \texttt{io} connects the microcontroller to the board's USB serial port and serves two purposes. After reset it is a boot loader: the PC sends the program as it is, and the module writes it into the RAM and answers with the number of words. Afterwards it is an I/O bridge: every port access of the program is sent to the PC as a frame, and the PC program \texttt{eshost.py} implements all ports of the I/O standard, with the same behaviour as \texttt{esvm}.
+
+The CPU has no wait input, so while an access is in progress \texttt{io} stops the CPU's clock with a clock buffer that switches only while the clock is low. An output stops the CPU until the frame is sent; an input until the PC has answered. The protocol, the loader and the clock gating are checked in simulation with the PC modelled on the serial line; the build has not been through the vendor tools yet.
+
+\begin{figure}[htbp]
+\centering
+% the AC701 build: the board forwards every I/O access to the host over one UART
+\begin{tikzpicture}[
+    blk/.style={draw, minimum height=10mm, align=center, font=\footnotesize},
+    >={Stealth}]
+  \node[blk, minimum width=18mm] (es) {\texttt{es}\\ CPU};
+  \node[blk, minimum width=18mm, right=8mm of es] (ram) {\texttt{memory}\\ 64K words\\ block RAM};
+  \node[draw, dashed, fit=(es)(ram), inner sep=3mm, label={above:\footnotesize\texttt{mcu}}] (mcu) {};
+  \node[blk, minimum width=20mm, left=12mm of mcu] (io) {\texttt{io}\\ loader and\\ I/O bridge};
+  \node[blk, minimum width=16mm, left=12mm of io] (uart) {USB--UART\\ CP2103};
+  \node[blk, minimum width=22mm, left=12mm of uart] (host) {PC:\\ \texttt{eshost.py}\\ devices};
+  \draw[<->] (es) -- node[above, font=\scriptsize] {data} (ram);
+  \draw[<->] (io) -- node[above, font=\scriptsize] {I/O} node[below, font=\scriptsize] {load} (mcu);
+  \draw[<->] (uart) -- node[above, font=\scriptsize] {8N1} (io);
+  \draw[<->] (host) -- node[above, font=\scriptsize] {USB} (uart);
+  \draw[->] (io.south) -- ++(0,-7mm) -| node[pos=0.25, below, font=\scriptsize] {clock enable (BUFGCE)} (mcu.south);
+\end{tikzpicture}
+\caption{The AC701 build. The board forwards every port access to the PC, which implements the devices.}
+\label{fig:ac701}
+\end{figure}
+
+\subsection{RISC vs FSM vs CPU benchmark}
+\label{sec:benchmark}
+
+The benchmark is an ECG heart-rate monitor, the core of wearable and implantable heart monitors. It is one program with one purpose, but a chain of different algorithms (Figure~\ref{fig:pipeline}), so that no single operation dominates. Stages 1 to 3, 6 and 7 are the integer filters and the detector of Pan and Tompkins \cite{pantompkins} at their sampling rate of 200~Hz, simplified to one adaptive threshold on the integrated signal. For every beat after the first, the program computes the interval since the previous beat, the median of the last eight intervals, the heart rate and an irregular-beat flag, and sends a packet of five words protected by a CRC-16. All arithmetic is on 32-bit integers, and no intermediate value can overflow for any 12-bit input.
+
+\begin{figure}[htbp]
+\centering
+% the ECG benchmark: nine stages per sample and per beat
+\begin{tikzpicture}[
+    stg/.style={draw, rounded corners, minimum height=9mm, text width=15mm, align=center, font=\scriptsize},
+    >={Stealth}, node distance=3mm]
+  \node[stg] (s1) {1 low-pass};
+  \node[stg, right=of s1] (s2) {2 high-pass};
+  \node[stg, right=of s2] (s3) {3 deriv\-ative};
+  \node[stg, right=of s3] (s4) {4 magni\-tude};
+  \node[stg, right=of s4] (s5) {5 square};
+  \node[stg, right=of s5] (s6) {6 window sum};
+  \node[stg, below=7mm of s6] (s7) {7 peak and threshold};
+  \node[stg, left=of s7] (s8) {8 interval, median, rate};
+  \node[stg, left=of s8] (s9) {9 CRC-16 packet};
+  \node[left=6mm of s1, font=\scriptsize, align=center] (in) {sample\\ 200\,Hz};
+  \node[left=6mm of s9, font=\scriptsize, align=center] (out) {5 words\\ per beat};
+  \draw[->] (in) -- (s1);
+  \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6, s6/s7} \draw[->] (\a) -- (\b);
+  \draw[->] (s7) -- node[above, font=\scriptsize] {beat} (s8);
+  \draw[->] (s8) -- (s9);
+  \draw[->] (s9) -- (out);
+\end{tikzpicture}
+\caption{The stages of the ECG benchmark.}
+\label{fig:pipeline}
+\end{figure}
+
+The specification is a freestanding C implementation, which is also the program for the RISC-V cores, and an implementation is correct when it produces exactly the same output words. The input is a synthetic recording of 15~s (3000 samples) made with integer arithmetic only: P, QRS and T waves, a rhythm that changes from 72 to 96 beats per minute and back, one premature beat followed by a pause, baseline wander, mains interference and noise. The samples are in memory, as a converter would leave them by direct memory access, and are not counted as program memory.
+
+\paragraph{ES} The ES program is 290 instructions. Division and multiplication are subroutines: a binary long division that skips the leading zeros of the dividend and returns the quotient and the remainder, and a 12-bit shift-and-add multiplication. Each call is one \texttt{sbl} instruction and one return cell serves both. Comparisons use \texttt{sbl} directly, since no value comes near the limits of a word; the ring buffers are walked with pointers through \texttt{drd} and \texttt{dwt}; the low-pass filter is computed as three running sums ($y = x - x_{n-6}$, $e \mathrel{+}= y - y_{n-6}$, $lp \mathrel{+}= e$); and the CRC processes the bytes bit by bit, with an exclusive or with the polynomial as its only bit operation. A first version with the macros expanded inline was 755 instructions, 2.6 times larger, and slightly slower.
+
+\paragraph{FSM} The FSM was designed for the smallest gate count under the same rules as the CPUs: one single-port RAM outside the module, one access per cycle, the variables and buffers in the RAM, and no hardware multiplier. Its datapath is one 32-bit adder, an accumulator, a 12-bit multiplier register for shift-and-add multiplication, a loop counter, the indices of the ring buffers and a 16-bit CRC shift register. The control has 178 states.
+
+\paragraph{RISC-V} The C program is compiled with clang for RV32I and RV32IM, with a small start-up routine, a linker script and, for RV32I, software multiplication and division. The memory map has 64~KiB of RAM and two output ports. PicoRV32 and SERV run the same binary in testbenches with a RAM without wait states.
+
+\section{Results}
+\label{sec:results}
+
+All five implementations produce exactly the output of the reference on the 15~s recording. ES and the FSM were also checked on a 60~s recording and on random inputs. Table~\ref{tab:results} and Figure~\ref{fig:results} give the results.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+design & gates (GE) & code (bytes) & cycles & cycles per sample & minimum clock \\
+\midrule
+ES, 32-bit & 870 & 4640 & 9\,661\,793 & 3221 & 644 kHz \\
+FSM & 3532 & -- & 321\,971 & 107 & 21 kHz \\
+SERV, RV32I & 1821 & 2000 & 28\,086\,007 & 9362 & 1.87 MHz \\
+PicoRV32, RV32I & 21\,619 & 2000 & 2\,447\,189 & 816 & 163 kHz \\
+PicoRV32, RV32IM & 27\,821 & 1528 & 1\,523\,288 & 508 & 102 kHz \\
+\bottomrule
+\end{tabular}
+\caption{Results of the ECG benchmark, 15~s recording (3000 samples). The minimum clock is the cycles per sample times 200~Hz, the slowest clock that keeps up with the signal (lower is better). SERV's gates are for \texttt{serv\_top}, without its register file, which is in the RAM.}
+\label{tab:results}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+% the ECG benchmark results: gates, cycles per sample, program memory
+\pgfplotsset{resultbar/.style={
+    xbar, width=0.3\textwidth, log origin x=infty, height=50mm, bar width=2.6mm, enlarge y limits=0.12,
+    symbolic y coords={RV32IM,RV32I,SERV,FSM,ES}, ytick=data,
+    tick label style={font=\scriptsize}, label style={font=\footnotesize}, title style={font=\footnotesize},
+    nodes near coords, nodes near coords style={font=\tiny}, point meta=explicit symbolic}}
+\begin{tikzpicture}
+  \begin{axis}[resultbar, title={gates (GE)}, xmode=log, xmin=500, xmax=200000]
+    \addplot[fill=gray!50] coordinates {(870,ES) [870] (3532,FSM) [3532] (1821,SERV) [1821] (21619,RV32I) [21\,619] (27821,RV32IM) [27\,821]};
+  \end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+  \begin{axis}[resultbar, title={cycles per sample}, xmode=log, xmin=50, xmax=100000, yticklabels={}]
+    \addplot[fill=gray!50] coordinates {(3221,ES) [3221] (107,FSM) [107] (9362,SERV) [9362] (816,RV32I) [816] (508,RV32IM) [508]};
+  \end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+  \begin{axis}[resultbar, title={code and data (bytes)}, xmode=log, xmin=200, xmax=200000, yticklabels={}]
+    \addplot[fill=gray!50] coordinates {(5480,ES) [5480] (560,FSM) [560] (2552,SERV) [2552] (2424,RV32I) [2424] (1952,RV32IM) [1952]};
+  \end{axis}
+\end{tikzpicture}
+\caption{Gates, cycles per sample and memory per program (code and data without the samples), logarithmic scales.}
+\label{fig:results}
+\end{figure}
+
+\paragraph{Gate count} ES is the smallest design: 2.1 times smaller than SERV, 4 times smaller than the FSM and 25 times smaller than PicoRV32. Of its 870~GE, 412 are its 103 flip-flops. SERV is small because it processes one bit per cycle; PicoRV32 is large mostly because of its register file of 31 words in flip-flops.
+
+\paragraph{The FSM is larger than ES} This contradicts the expectation that a fixed-function FSM is the lower bound. The FSM has 114 flip-flops (456~GE) and 3076~GE of logic, and the logic is mostly control: 178 states decoded into the controls of the adder, the accumulator and the address multiplexer. The control of an FSM grows with the program, while the control of ES is fixed and the program is in memory. The FSM could be made smaller by putting its control into a ROM indexed by the state, but that ROM is a program memory and the result is a microcoded processor, which is the trade-off ES makes. For a fixed function the FSM is still the fastest design by far: 30 times fewer cycles than ES.
+
+\paragraph{Clock cycles} ES needs 1\,477\,882 instructions (493 per sample) at 6.54 cycles per instruction. RV32I needs 477\,235 instructions, which take 5.13 cycles each on PicoRV32 and 58.9 on SERV. ES therefore needs 3.1 times more instructions than RV32I, but 2.9 times fewer cycles than SERV and 4 times more than PicoRV32. Even the slowest design keeps up with the signal at a clock below 2~MHz.
+
+\paragraph{Code density} This is the weak point of ES: 4640 bytes against 2000 for RV32I, 2.3 times more. Each ES instruction is 16 bytes with 32-bit words against 4 for RV32I. ES executes 3.1 times more instructions, but its program has fewer of them (290 against 500), because the long operations are subroutines. How the program was written mattered more than any property of the instruction: with the macros expanded inline, the same program was 12\,080 bytes.
+
+\paragraph{Memory} Counting the memory changes the picture. With 32-bit words, the ES program needs 5480 bytes of code and data (without the samples), RV32I 2424 bytes (the code and the 424-byte state of the algorithm, without the rest of the stack), SERV 128 bytes more for its registers, and the FSM 560 bytes. If a memory bit is estimated as one six-transistor SRAM cell, 1.5~GE, without the periphery, the totals are about 67\,000~GE for ES, 51\,000~GE for PicoRV32, 32\,000~GE for SERV and 10\,000~GE for the FSM. Under this estimate ES is still the largest design overall, 1.3 times PicoRV32, and its program memory, not its core, is what has to shrink.
+
+\paragraph{Memory accesses} ES makes one memory access in every cycle, 9.7 million for the benchmark, while PicoRV32 with RV32I makes at most two per instruction, under one million. Since a memory access costs more energy than a gate switching, the efficiency hypothesis is doubtful for ES as it stands, and has to be measured with the memory included.
+
+\paragraph{Not measured} Power and energy per task, and the maximum clock frequency. The maximum frequency is set by the longest logic path between flip-flops and by the memory access time, not by the number of gates, so it must be measured with a timing analysis on one technology for all designs. For ES the half-cycle memory access of the falling-edge RAM is a likely limit.
+
+\section{Conclusion}
+
+ES, a Subleq-family OISC with a non-destructive destination and escape-coded I/O, was implemented as a CPU, an assembler, an emulator, a desktop runtime, an I/O standard and an FPGA build, and was compared on an ECG heart-rate monitor with SERV, PicoRV32 and an FSM.
+
+The hypothesis holds for the logic: the ES CPU, at 870~GE, is smaller than the smallest RISC-V core and smaller than an FSM built for the one program, while staying reprogrammable. It does not hold for the system: the program is 2.3 times larger than for RV32I even when written for size, and with its memory counted ES is the largest design. The efficiency claim is not supported yet, since ES makes about ten times more memory accesses than PicoRV32.
+
+The results point to the work that remains:
+\begin{itemize}
+    \item Code density: subroutine versions of the other long macros in the assembler's library, and a comparison with subleq on the same programs.
+    \item Energy per task and maximum clock frequency, with the memory included, measured for all designs in one technology.
+    \item More benchmarks, with the FSM gates reported per program and summed over the set.
+    \item A run of the FPGA build through the vendor tools and on the board.
+    \item An array of ES cores, each with its own local memory, to test the parallelism hypothesis: cores that share one memory slow each other down, because every instruction is memory-bound.
+    \item Waking on events without interrupts, by stopping the clock or halting and restarting the CPU from outside, measured for energy against polling.
+\end{itemize}
+
+\section{References}
+
+\begin{thebibliography}{99}
+
+\bibitem{blaauw2015}
+D. Blaauw et al., \textit{Lessons from Five Years of Making Michigan Micro Motes}, \url{https://patpannuto.com/pubs/pannuto15making-m3.pdf}, 2015.
+
+\bibitem{jones1988}
+F. Jones, \textit{The Ultimate RISC}, Computer Architecture News, \url{https://homepage.divms.uiowa.edu/~jones/arch/risc/}, 1988.
+
+\bibitem{parhami1988}
+B. Parhami, F. Mavaddat., \textit{URISC: Ultimate Reduced Instruction Set Computer}, \url{https://web.ece.ucsb.edu/~parhami/pubs_folder/parh88-ijeee-ultimate-risc.pdf}, 1988.
+
+\bibitem{hackaday2025}
+Michael Morton, \textit{My Homemade Subleq CPU}, \url{https://hackaday.io/project/204002-my-homemade-subleq-cpu/details}, 2025.
+
+\bibitem{shulaker2013}
+M. Shulaker et al., \textit{Carbon nanotube computer}, \url{https://www.nature.com/articles/nature12502}, 2013.
+
+\bibitem{mazonka2011}
+Oleg Mazonka, Alex Kolodin, \textit{A Simple Multi-Processor Computer Based on Subleq}, \url{https://arxiv.org/abs/1106.2593}, 2011.
+
+\bibitem{kissner2024}
+Michael Kissner, Leonardo Del Bino, Felix Päsler, Peter Caruana, George Ghalanos, \textit{An All-Optical General-Purpose CPU and Optical Computer Architecture}, \url{https://arxiv.org/abs/2403.00045v2}, 2024.
+
+\bibitem{pantompkins}
+J. Pan, W. J. Tompkins, \textit{A Real-Time QRS Detection Algorithm}, IEEE Transactions on Biomedical Engineering 32(3), 1985.
+
+\bibitem{serv}
+O. Kindgren, \textit{SERV, the SErial RISC-V CPU}, \url{https://github.com/olofk/serv}.
+
+\bibitem{picorv32}
+C. Wolf (YosysHQ), \textit{PicoRV32, a size-optimized RISC-V CPU}, \url{https://github.com/YosysHQ/picorv32}.
+
+\bibitem{abc}
+Berkeley Logic Synthesis and Verification Group, \textit{ABC: A System for Sequential Synthesis and Verification}, \url{https://people.eecs.berkeley.edu/~alanmi/abc/}.
+
+\end{thebibliography}
+
+\end{document}

@@ -31,7 +31,7 @@ module mcu #(
 
 logic        [WIDTH-1:0] cpu_addr;
 logic                    cpu_rw, cpu_io;
-wire  signed [WIDTH-1:0] cpu_data;                 // driven by the CPU when cpu_rw = 1, by the mux below otherwise
+wire  signed [WIDTH-1:0] cpu_data;
 logic signed [WIDTH-1:0] ram_dout;
 
 es #(.WIDTH(WIDTH)) cpu (

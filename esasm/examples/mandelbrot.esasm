@@ -1,0 +1,115 @@
+; mandelbrot set, 256x256, drawn row by row
+;
+; fixed point Q8 (256 = 1.0), view is x in [-2, 1), y in [-1.5, 1.5)
+; there is no multiply instruction in hardware, so products come from a quarter-square table:
+;     a * b = (a+b)^2/4 - (a-b)^2/4      and      qs[n] = n*n/1024 gives the Q8 result directly
+; the table is built once with additions only
+;
+; ports (esvm/IO.md): 3..6 screen (x, y, color, present), 10..11 timer (timer, wait)
+
+.data
+
+port SCREEN_X 3
+port SCREEN_Y 4
+port SCREEN_COLOR 5
+port SCREEN_PRESENT 6
+port TIMER 10
+port TIMER_WAIT 11
+
+var MAXIT 64
+var TSIZE 4096
+alloc qs 4096                       ; qs[n] = floor(n*n / 1024), n up to |x+y| <= ~2400
+
+decl n, whole, rest, step
+decl px, py, cx, cy, x, y, x2, y2, s, u, v, it, r, g, b
+
+.text
+
+; qs[n] = whole, where n*n = 1024*whole + rest
+    zer n
+    zer whole
+    zer rest
+$build
+    stx whole qs n
+    add n n step
+    inc step                        ; (n+1)^2 = n^2 + 2n + 1
+    add rest step rest
+$normalize
+    jlt rest 1024 @normalized
+    sub rest 1024 rest
+    inc whole
+    jmp @normalize
+$normalized
+    inc n
+    jlt n TSIZE @build
+
+    zer py
+    mov -384 cy                     ; y = -1.5
+$row
+    osp 0 SCREEN_X                         ; x = 0, y = py: each pixel then advances x
+    osp py SCREEN_Y
+    zer px
+    mov -512 cx                     ; x = -2.0
+$pixel
+    zer x
+    zer y
+    zer it
+$iterate
+    ; x2 = x*x = qs[|2x|], y2 = y*y = qs[|2y|]
+    add x x s
+    abs s s
+    ldx qs s x2
+    add y y s
+    abs s s
+    ldx qs s y2
+    add x2 y2 s
+    jgt s 1024 @escaped             ; |z|^2 > 4 ?
+
+    ; x*y = qs[|x+y|] - qs[|x-y|]
+    add x y s
+    abs s s
+    ldx qs s u
+    sub x y s
+    abs s s
+    ldx qs s v
+    sub u v u
+    add u u y                       ; y = 2xy + cy
+    add y cy y
+    sub x2 y2 x                     ; x = x2 - y2 + cx
+    add x cx x
+    inc it
+    jlt it MAXIT @iterate
+
+    zer r                           ; never escaped: black
+    zer g
+    zer b
+    jmp @plot
+
+$escaped                            ; palette: black -> red -> yellow on a blue sky
+    mul 32 it v
+    min v 255 r                     ; r = min(32*it, 255)
+    sub v 128 g
+    max g 0 g                       ; g = clamp(32*it - 128, 0, 255)
+    min g 255 g
+    mul 3 it b
+    add b 64 b
+
+$plot
+    osp r SCREEN_COLOR
+    osp g SCREEN_COLOR
+    osp b SCREEN_COLOR
+    add cx 3 cx
+    inc px
+    jlt px 256 @pixel
+
+    osp 0 SCREEN_PRESENT                         ; present after every row
+    add cy 3 cy
+    inc py
+    jlt py 256 @row
+
+$idle                               ; keep the window until it is closed, checking every 16 ms
+    osp 0 TIMER
+    osp 16 TIMER_WAIT
+    isp SCREEN_PRESENT s
+    eqz s @idle
+    hlt

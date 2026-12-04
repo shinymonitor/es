@@ -1,0 +1,30 @@
+; sieve of eratosthenes: prints every prime below 2000, then how many there were
+; expected output: 303 primes (2 3 5 ... 1999) followed by the count, 303
+
+.data
+
+port DEBUG 2
+
+var LIMIT 2000
+alloc sieve 2000        ; 0 = not crossed out yet, 1 = composite
+decl i, j, v, count
+
+.text
+
+    mov 2 i
+$outer
+    ldx sieve i v
+    gtz v @next         ; i is already crossed out
+    osp i DEBUG
+    inc count
+    add i i j           ; first multiple worth crossing out: 2*i
+$cross
+    jge j LIMIT @next                   ; j >= LIMIT
+    stx 1 sieve j       ; sieve[j] = 1
+    add j i j
+    jmp @cross
+$next
+    inc i
+    jlt i LIMIT @outer
+    osp count DEBUG
+    hlt

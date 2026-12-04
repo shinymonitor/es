@@ -7,8 +7,6 @@
 
 #ifdef ESASM_IMPLEMENTATION
 #define PICOCH_IMPLEMENTATION
-#define ES_IMPLEMENTATION
-#define ES_NO_IO
 #endif
 
 #ifndef ESASM_REALLOC 
@@ -26,16 +24,17 @@
 
 typedef enum {
     ESASM_TOKEN__BEGIN_INSTRUCTION = 0,
+    ESASM_TOKEN_INSTRUCTION_SBL,
     ESASM_TOKEN_INSTRUCTION_ZER, ESASM_TOKEN_INSTRUCTION_INC, ESASM_TOKEN_INSTRUCTION_DEC,
     ESASM_TOKEN_INSTRUCTION_NEG, ESASM_TOKEN_INSTRUCTION_ABS, ESASM_TOKEN_INSTRUCTION_ADD, ESASM_TOKEN_INSTRUCTION_SUB, ESASM_TOKEN_INSTRUCTION_MUL, ESASM_TOKEN_INSTRUCTION_DIV, ESASM_TOKEN_INSTRUCTION_MOD, ESASM_TOKEN_INSTRUCTION_MIN, ESASM_TOKEN_INSTRUCTION_MAX,
     ESASM_TOKEN_INSTRUCTION_NOT, ESASM_TOKEN_INSTRUCTION_AND, ESASM_TOKEN_INSTRUCTION_LOR, ESASM_TOKEN_INSTRUCTION_XOR, ESASM_TOKEN_INSTRUCTION_SHL, ESASM_TOKEN_INSTRUCTION_SHR,
     ESASM_TOKEN_INSTRUCTION_JMP, ESASM_TOKEN_INSTRUCTION_JLT, ESASM_TOKEN_INSTRUCTION_JLE, ESASM_TOKEN_INSTRUCTION_JEQ, ESASM_TOKEN_INSTRUCTION_JNE, ESASM_TOKEN_INSTRUCTION_JGE, ESASM_TOKEN_INSTRUCTION_JGT,
     ESASM_TOKEN_INSTRUCTION_LTZ, ESASM_TOKEN_INSTRUCTION_LEZ, ESASM_TOKEN_INSTRUCTION_EQZ, ESASM_TOKEN_INSTRUCTION_GEZ, ESASM_TOKEN_INSTRUCTION_GTZ,
-    ESASM_TOKEN_INSTRUCTION_SJP, ESASM_TOKEN_INSTRUCTION_LJP, ESASM_TOKEN_INSTRUCTION_MOV, ESASM_TOKEN_INSTRUCTION_SWP, ESASM_TOKEN_INSTRUCTION_ADR, ESASM_TOKEN_INSTRUCTION_DRD, ESASM_TOKEN_INSTRUCTION_DWT, ESASM_TOKEN_INSTRUCTION_LDX, ESASM_TOKEN_INSTRUCTION_STX,
+    ESASM_TOKEN_INSTRUCTION_SJP, ESASM_TOKEN_INSTRUCTION_LJP, ESASM_TOKEN_INSTRUCTION_CAL, ESASM_TOKEN_INSTRUCTION_MOV, ESASM_TOKEN_INSTRUCTION_SWP, ESASM_TOKEN_INSTRUCTION_ADR, ESASM_TOKEN_INSTRUCTION_DRD, ESASM_TOKEN_INSTRUCTION_DWT, ESASM_TOKEN_INSTRUCTION_LDX, ESASM_TOKEN_INSTRUCTION_STX,
     ESASM_TOKEN_INSTRUCTION_ISP, ESASM_TOKEN_INSTRUCTION_OSP, ESASM_TOKEN_INSTRUCTION_IVP, ESASM_TOKEN_INSTRUCTION_OVP, ESASM_TOKEN_INSTRUCTION_HLT,
     ESASM_TOKEN__END_INSTRUCTION,
     ESASM_TOKEN_KEYWORD_DATA_SECTION,
-    ESASM_TOKEN_KEYWORD_VARIABLE, ESASM_TOKEN_KEYWORD_ARRAY, ESASM_TOKEN_KEYWORD_ALLOCATE, ESASM_TOKEN_KEYWORD_DECLARE,
+    ESASM_TOKEN_KEYWORD_VARIABLE, ESASM_TOKEN_KEYWORD_ARRAY, ESASM_TOKEN_KEYWORD_ALLOCATE, ESASM_TOKEN_KEYWORD_DECLARE, ESASM_TOKEN_KEYWORD_PORT,
     ESASM_TOKEN_SYM_COMMA, ESASM_TOKEN_SYM_HYPHEN, ESASM_TOKEN_SYM_AT, ESASM_TOKEN_SYM_DOLLAR, ESASM_TOKEN_SYM_SEMICOLON,
     ESASM_TOKEN_KEYWORD_TEXT_SECTION,
     ESASM_TOKEN_LABEL_LOCATION, ESASM_TOKEN_LABEL_USE,
@@ -48,23 +47,25 @@ typedef enum {
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_LABEL,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE_LABEL,
+    ESASM_INSTRUCTION_SYNTAX_LABEL_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_LADDRESS_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VADDRESS_VARIABLE,
-    ESASM_INSTRUCTION_SYNTAX_IMMEDIATE_VARIABLE,
-    ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATE,
+    ESASM_INSTRUCTION_SYNTAX_IMMEDIATEPORT_VARIABLE,
+    ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATEPORT,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_NUMBERVARIABLE_LABEL,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE_NUMBERVARIABLE,
+    ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_NUMBERVARIABLE_VARIABLE_LABEL,
 } ESASM_InstructionSyntax;
 
 typedef enum {
     ESASM_OPERAND_I = 256, ESASM_OPERAND_E, 
-    ESASM_OPERAND_A, ESASM_OPERAND_B, ESASM_OPERAND_C,
+    ESASM_OPERAND_A, ESASM_OPERAND_B, ESASM_OPERAND_C, ESASM_OPERAND_D, 
     ESASM_OPERAND_Z, ESASM_OPERAND_M, ESASM_OPERAND_O, ESASM_OPERAND_W,
     ESASM_OPERAND_P, ESASM_OPERAND_Q, ESASM_OPERAND_R, ESASM_OPERAND_S, ESASM_OPERAND_T, ESASM_OPERAND_U, 
-    ESASM_OPERAND_N,
+    ESASM_OPERAND_N, 
 } ESASM_Operand;
 
 typedef struct {
@@ -84,6 +85,7 @@ typedef struct {
     PICOCH_SymbolTable label_table;
     PICOCH_SymbolTable vaddress_table;
     PICOCH_SymbolTable laddress_table;
+    PICOCH_SymbolTable port_table;
 
     ESASM_Binary binary;
 
@@ -121,16 +123,17 @@ ESASM_DEF void ESASM_binary_free(ESASM_Binary* binary);
 
 static char** ESASM_token_type_names = (char*[]) {
     "",
+    "\'sbl\'",
     "\'zer\'", "\'inc\'", "\'dec\'",
     "\'neg\'", "\'abs\'", "\'add\'", "\'sub\'", "\'mul\'", "\'div\'", "\'mod\'", "\'min\'", "\'max\'",
     "\'not\'", "\'and\'", "\'lor\'", "\'xor\'", "\'shl\'", "\'shr\'",
     "\'jmp\'", "\'jlt\'", "\'jle\'", "\'jeq\'", "\'jne\'", "\'jge\'", "\'jgt\'",
     "\'ltz\'", "\'lez\'", "\'eqz\'", "\'gez\'", "\'gtz\'",
-    "\'sjp\'", "\'ljp\'", "\'mov\'", "\'swp\'", "\'adr\'", "\'drd\'", "\'dwt\'", "\'ldx\'", "\'stx\'",
+    "\'sjp\'", "\'ljp\'", "\'cal\'", "\'mov\'", "\'swp\'", "\'adr\'", "\'drd\'", "\'dwt\'", "\'ldx\'", "\'stx\'",
     "\'isp\'", "\'osp\'", "\'ivp\'", "\'ovp\'", "\'hlt\'",
     "",
     "\'.data\'",
-    "keyword \'var\'", "keyword \'arr\'", "keyword \'alloc\'", "keyword \'decl\'",
+    "\'var\'", "\'arr\'", "\'alloc\'", "\'decl\'", "\'port\'",
     "\',\'", "\'-\'", "\'@\'", "\'$\'", "\';\'",
     "\'.text\'",
     "label declaration \'$\'", "label usage \'@\'",
@@ -138,15 +141,16 @@ static char** ESASM_token_type_names = (char*[]) {
 };
 
 static PICOCH_Match ESASM_keyword_match_table[] = {
+    {"sbl", ESASM_TOKEN_INSTRUCTION_SBL},
     {"zer", ESASM_TOKEN_INSTRUCTION_ZER}, {"inc", ESASM_TOKEN_INSTRUCTION_INC}, {"dec", ESASM_TOKEN_INSTRUCTION_DEC},
     {"neg", ESASM_TOKEN_INSTRUCTION_NEG}, {"abs", ESASM_TOKEN_INSTRUCTION_ABS}, {"add", ESASM_TOKEN_INSTRUCTION_ADD}, {"sub", ESASM_TOKEN_INSTRUCTION_SUB}, {"mul", ESASM_TOKEN_INSTRUCTION_MUL}, {"div", ESASM_TOKEN_INSTRUCTION_DIV}, {"mod", ESASM_TOKEN_INSTRUCTION_MOD}, {"min", ESASM_TOKEN_INSTRUCTION_MIN}, {"max", ESASM_TOKEN_INSTRUCTION_MAX},
     {"not", ESASM_TOKEN_INSTRUCTION_NOT}, {"and", ESASM_TOKEN_INSTRUCTION_AND}, {"lor", ESASM_TOKEN_INSTRUCTION_LOR}, {"xor", ESASM_TOKEN_INSTRUCTION_XOR}, {"shl", ESASM_TOKEN_INSTRUCTION_SHL}, {"shr", ESASM_TOKEN_INSTRUCTION_SHR},
     {"jmp", ESASM_TOKEN_INSTRUCTION_JMP}, {"jlt", ESASM_TOKEN_INSTRUCTION_JLT}, {"jle", ESASM_TOKEN_INSTRUCTION_JLE}, {"jeq", ESASM_TOKEN_INSTRUCTION_JEQ}, {"jne", ESASM_TOKEN_INSTRUCTION_JNE}, {"jge", ESASM_TOKEN_INSTRUCTION_JGE}, {"jgt", ESASM_TOKEN_INSTRUCTION_JGT},
     {"ltz", ESASM_TOKEN_INSTRUCTION_LTZ}, {"lez", ESASM_TOKEN_INSTRUCTION_LEZ}, {"eqz", ESASM_TOKEN_INSTRUCTION_EQZ}, {"gez", ESASM_TOKEN_INSTRUCTION_GEZ}, {"gtz", ESASM_TOKEN_INSTRUCTION_GTZ},
-    {"sjp", ESASM_TOKEN_INSTRUCTION_SJP}, {"ljp", ESASM_TOKEN_INSTRUCTION_LJP}, {"mov", ESASM_TOKEN_INSTRUCTION_MOV}, {"swp", ESASM_TOKEN_INSTRUCTION_SWP}, {"adr", ESASM_TOKEN_INSTRUCTION_ADR}, {"drd", ESASM_TOKEN_INSTRUCTION_DRD}, {"dwt", ESASM_TOKEN_INSTRUCTION_DWT}, {"ldx", ESASM_TOKEN_INSTRUCTION_LDX}, {"stx", ESASM_TOKEN_INSTRUCTION_STX},
-    {"isp", ESASM_TOKEN_INSTRUCTION_ISP}, {"osp", ESASM_TOKEN_INSTRUCTION_OSP}, {"ivp", ESASM_TOKEN_INSTRUCTION_IVP}, {"ovp", ESASM_TOKEN_INSTRUCTION_OVP}, {"hlt", ESASM_TOKEN_INSTRUCTION_HLT},
+    {"sjp", ESASM_TOKEN_INSTRUCTION_SJP}, {"ljp", ESASM_TOKEN_INSTRUCTION_LJP}, {"cal", ESASM_TOKEN_INSTRUCTION_CAL}, {"mov", ESASM_TOKEN_INSTRUCTION_MOV}, {"swp", ESASM_TOKEN_INSTRUCTION_SWP}, {"adr", ESASM_TOKEN_INSTRUCTION_ADR}, {"drd", ESASM_TOKEN_INSTRUCTION_DRD}, {"dwt", ESASM_TOKEN_INSTRUCTION_DWT}, {"ldx", ESASM_TOKEN_INSTRUCTION_LDX}, {"stx", ESASM_TOKEN_INSTRUCTION_STX},
+    {"isp", ESASM_TOKEN_INSTRUCTION_ISP}, {"osp", ESASM_TOKEN_INSTRUCTION_OSP}, {"ivp", ESASM_TOKEN_INSTRUCTION_IVP}, {"ovp", ESASM_TOKEN_INSTRUCTION_OVP}, {"hlt", ESASM_TOKEN_INSTRUCTION_HLT}, 
     {".data", ESASM_TOKEN_KEYWORD_DATA_SECTION},
-    {"var", ESASM_TOKEN_KEYWORD_VARIABLE}, {"arr", ESASM_TOKEN_KEYWORD_ARRAY}, {"alloc", ESASM_TOKEN_KEYWORD_ALLOCATE}, {"decl", ESASM_TOKEN_KEYWORD_DECLARE},
+    {"var", ESASM_TOKEN_KEYWORD_VARIABLE}, {"arr", ESASM_TOKEN_KEYWORD_ARRAY}, {"alloc", ESASM_TOKEN_KEYWORD_ALLOCATE}, {"decl", ESASM_TOKEN_KEYWORD_DECLARE}, {"port", ESASM_TOKEN_KEYWORD_PORT},
     {".text", ESASM_TOKEN_KEYWORD_TEXT_SECTION},
 };
 static PICOCH_Match ESASM_symbol_match_table[] = {
@@ -159,6 +163,7 @@ static PICOCH_Match ESASM_symbol_match_table[] = {
 
 static ESASM_InstructionSyntax ESASM_instruction_syntax_types[] = {
     0,
+    ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_NUMBERVARIABLE_VARIABLE_LABEL,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE,
@@ -191,6 +196,7 @@ static ESASM_InstructionSyntax ESASM_instruction_syntax_types[] = {
     ESASM_INSTRUCTION_SYNTAX_VARIABLE_LABEL,
     ESASM_INSTRUCTION_SYNTAX_LADDRESS_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE,
+    ESASM_INSTRUCTION_SYNTAX_LABEL_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VADDRESS_VARIABLE,
@@ -198,8 +204,8 @@ static ESASM_InstructionSyntax ESASM_instruction_syntax_types[] = {
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_VARIABLE_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE_NUMBERVARIABLE,
-    ESASM_INSTRUCTION_SYNTAX_IMMEDIATE_VARIABLE,
-    ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATE,
+    ESASM_INSTRUCTION_SYNTAX_IMMEDIATEPORT_VARIABLE,
+    ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATEPORT,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE,
     ESASM_INSTRUCTION_SYNTAX_NONE,
@@ -209,6 +215,7 @@ static ESASM_InstructionSyntax ESASM_instruction_syntax_types[] = {
 #define XA ESASM_OPERAND_A
 #define XB ESASM_OPERAND_B
 #define XC ESASM_OPERAND_C
+#define XD ESASM_OPERAND_D
 #define XZ ESASM_OPERAND_Z
 #define XM ESASM_OPERAND_M
 #define XO ESASM_OPERAND_O
@@ -224,6 +231,7 @@ static ESASM_InstructionSyntax ESASM_instruction_syntax_types[] = {
 #define XE ESASM_OPERAND_E
 
 
+static ESASM_CodeGeneration ESASM_sbl_code_generation[] = {{XA, XB, XC, XD}};   // the ES instruction itself: c = a - b ; if c <= 0 goto d
 static ESASM_CodeGeneration ESASM_zer_code_generation[] = {{XZ, XZ, XA, XI}};      // a = 0
 static ESASM_CodeGeneration ESASM_inc_code_generation[] = {{XA, XM, XA, XI}};      // a = a + 1
 static ESASM_CodeGeneration ESASM_dec_code_generation[] = {{XA, XO, XA, XI}};      // a = a - 1
@@ -492,6 +500,10 @@ static ESASM_CodeGeneration ESASM_gtz_code_generation[] = {
 };
 static ESASM_CodeGeneration ESASM_sjp_code_generation[] = {{XA, XZ, XB, XI}};
 static ESASM_CodeGeneration ESASM_ljp_code_generation[] = {{XA, XZ, 7, XI}, {XZ, XZ, XZ, 0}};   // patch d of instr 1
+static ESASM_CodeGeneration ESASM_cal_code_generation[] = {   // cal @f r : r = the end of the macro (the return address) ; goto f
+    {4,  XZ, XB, XI},   //  0 r = mem[word 4] = E (a of instr 1); either way on to instr 1
+    {XE, XE, XZ, XA},   //  1 z = mem[E] - mem[E] = 0: always taken
+};
 static ESASM_CodeGeneration ESASM_mov_code_generation[] = {{XA, XZ, XB, XI}};
 static ESASM_CodeGeneration ESASM_swp_code_generation[] = {{XA, XZ, XP, XI}, {XB, XZ, XA, XI}, {XP, XZ, XB, XI}};   // p = a ; a = b ; b = p
 static ESASM_CodeGeneration ESASM_adr_code_generation[] = {{XA, XZ, XB, XI}};
@@ -518,6 +530,7 @@ static ESASM_CodeGeneration ESASM_hlt_code_generation[] = {{XZ, XZ, XZ, XN}};   
 #undef XA
 #undef XB
 #undef XC
+#undef XD
 #undef XZ
 #undef XM
 #undef XO
@@ -535,6 +548,7 @@ static ESASM_CodeGeneration ESASM_hlt_code_generation[] = {{XZ, XZ, XZ, XN}};   
 
 static ESASM_CodeGeneration* ESASM_instruction_code_generation[] = {
     0,
+    ESASM_sbl_code_generation,
     ESASM_zer_code_generation,
     ESASM_inc_code_generation,
     ESASM_dec_code_generation,
@@ -567,6 +581,7 @@ static ESASM_CodeGeneration* ESASM_instruction_code_generation[] = {
     ESASM_gtz_code_generation,
     ESASM_sjp_code_generation,
     ESASM_ljp_code_generation,
+    ESASM_cal_code_generation,
     ESASM_mov_code_generation,
     ESASM_swp_code_generation,
     ESASM_adr_code_generation,
@@ -584,6 +599,7 @@ static ESASM_CodeGeneration* ESASM_instruction_code_generation[] = {
 
 static size_t ESASM_instruction_code_generation_sizes[] = {
     0,
+    (sizeof(ESASM_sbl_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_zer_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_inc_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_dec_code_generation) / sizeof(ESASM_CodeGeneration)),
@@ -616,6 +632,7 @@ static size_t ESASM_instruction_code_generation_sizes[] = {
     (sizeof(ESASM_gtz_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_sjp_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_ljp_code_generation) / sizeof(ESASM_CodeGeneration)),
+    (sizeof(ESASM_cal_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_mov_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_swp_code_generation) / sizeof(ESASM_CodeGeneration)),
     (sizeof(ESASM_adr_code_generation) / sizeof(ESASM_CodeGeneration)),
@@ -839,6 +856,7 @@ static inline bool ESASM_expect_symbol_exist(ESASM_Context* ctx, PICOCH_SymbolTa
     if (!PICOCH_symbol_table_exists(table, identifier)) { 
         if (table == &ctx->variable_table || table == &ctx->vaddress_table) kind = "variable";
         if (table == &ctx->label_table || table == &ctx->laddress_table) kind = "label";
+        if (table == &ctx->port_table) kind = "port";
         PICOCH_error_printf(&ctx->picoch_ctx, "Undeclared %s \'"PICOCH_sv_FMT"\' encountered", kind, PICOCH_sv_ARG(identifier)); 
         return false; 
     }
@@ -849,6 +867,7 @@ static inline bool ESASM_expect_symbol_not_exist(ESASM_Context* ctx, PICOCH_Symb
     if (PICOCH_symbol_table_exists(table, identifier)) { 
         if (table == &ctx->variable_table || table == &ctx->vaddress_table) kind = "variable";
         if (table == &ctx->label_table || table == &ctx->laddress_table) kind = "label";
+        if (table == &ctx->port_table) kind = "port";
         PICOCH_error_printf(&ctx->picoch_ctx, "Redeclaration of %s \'"PICOCH_sv_FMT"\'", kind, PICOCH_sv_ARG(identifier)); 
         return false; 
     }
@@ -870,7 +889,7 @@ static inline bool ESASM_first_pass(ESASM_Context* ctx) {
         return true;
     }
     if (ctx->in_data_section) {
-        if (!ESASM_expect_token(ctx, ESASM_TOKEN_KEYWORD_VARIABLE, ESASM_TOKEN_KEYWORD_ARRAY, ESASM_TOKEN_KEYWORD_ALLOCATE, ESASM_TOKEN_KEYWORD_DECLARE)) return false;
+        if (!ESASM_expect_token(ctx, ESASM_TOKEN_KEYWORD_VARIABLE, ESASM_TOKEN_KEYWORD_ARRAY, ESASM_TOKEN_KEYWORD_ALLOCATE, ESASM_TOKEN_KEYWORD_DECLARE, ESASM_TOKEN_KEYWORD_PORT)) return false;
         if (ctx->token == ESASM_TOKEN_KEYWORD_VARIABLE) {
             if (ctx->debug_mode) printf("VARIABLE\n");
             if (!ESASM_tokenize(ctx)) return false; 
@@ -945,12 +964,35 @@ static inline bool ESASM_first_pass(ESASM_Context* ctx) {
             }
             else return true;
         }
+        else if (ctx->token == ESASM_TOKEN_KEYWORD_PORT) {
+            if (ctx->debug_mode) printf("PORT\n");
+            if (!ESASM_tokenize(ctx)) return false; 
+            if (!ESASM_expect_token(ctx, ESASM_TOKEN_IDENTIFIER)) return false;
+            if (!ESASM_expect_symbol_not_exist(ctx, &ctx->port_table, ctx->token_string_view)) return false;
+            if (ctx->debug_mode) printf("IDENTIFIER: "PICOCH_sv_FMT"\n", PICOCH_sv_ARG(ctx->token_string_view));
+            PICOCH_StringView name = ctx->token_string_view;
+            if (!ESASM_tokenize(ctx)) return false; 
+            if (!ESASM_expect_token(ctx, ESASM_TOKEN_NUMBER)) return false;
+            if (!ESASM_expect_number_unsigned(ctx)) return false;
+            if (!ESASM_symbol_set(ctx, &ctx->port_table, name, ctx->token_number)) return false;
+            if (!ESASM_tokenize(ctx)) return false;
+            return true;
+        }
     }
     else if (ctx->in_text_section) {
         ESASM_InstructionSyntax syntax = ESASM_INSTRUCTION_SYNTAX_NONE;
-        if (ctx->token > ESASM_TOKEN__BEGIN_INSTRUCTION && ctx->token < ESASM_TOKEN__END_INSTRUCTION) syntax = ESASM_instruction_syntax_types[ctx->token];
+        if (ctx->token > ESASM_TOKEN__BEGIN_INSTRUCTION && ctx->token < ESASM_TOKEN__END_INSTRUCTION) {
+            if (ctx->debug_mode) printf("INSTRUCTION: %s\n", ESASM_token_type_names[ctx->token]);
+            syntax = ESASM_instruction_syntax_types[ctx->token];
+            ctx->code_generation_offset += ESASM_instruction_code_generation_sizes[ctx->token] * ESASM_INSTRUCTION_WORDS;
+        }
+        else if (ctx->token == ESASM_TOKEN_LABEL_LOCATION) {
+            if (ctx->debug_mode) printf("LABEL LOCATION: "PICOCH_sv_FMT" +%zu\n", PICOCH_sv_ARG(ctx->token_string_view), ctx->code_generation_offset);
+            if (!ESASM_expect_symbol_not_exist(ctx, &ctx->label_table, ctx->token_string_view)) return false;
+            if (!ESASM_symbol_set(ctx, &ctx->label_table, ctx->token_string_view, ctx->code_generation_offset)) return false;
+        }
         switch (syntax) {
-        case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATE:
+        case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATEPORT:
             if (!ESASM_tokenize(ctx)) return false;
             if (ctx->token == ESASM_TOKEN_NUMBER) {
                 if (!ESASM_expect_number_signed(ctx)) return false;
@@ -959,7 +1001,7 @@ static inline bool ESASM_first_pass(ESASM_Context* ctx) {
             }
             if (!ESASM_tokenize(ctx)) return false;
             break;
-        case ESASM_INSTRUCTION_SYNTAX_IMMEDIATE_VARIABLE:
+        case ESASM_INSTRUCTION_SYNTAX_IMMEDIATEPORT_VARIABLE:
             if (!ESASM_tokenize(ctx)) return false;
             if (!ESASM_tokenize(ctx)) return false;
             break;
@@ -989,47 +1031,14 @@ static inline bool ESASM_first_pass(ESASM_Context* ctx) {
     return true;
 }
 
-static inline bool ESASM_second_pass(ESASM_Context* ctx) {
-    if (!ESASM_valid_token(ctx)) return false;
-    if (ctx->token == ESASM_TOKEN_KEYWORD_DATA_SECTION) {
-        if (ctx->debug_mode) printf("DATA SECTION %zu:%zu\n", ctx->picoch_ctx.previous_cursor.y + 1, ctx->picoch_ctx.previous_cursor.x + 1);
-        ctx->in_data_section = true; ctx->in_text_section = false;
-        if (!ESASM_tokenize(ctx)) return false;
-        return true;
-    }
-    else if (ctx->token == ESASM_TOKEN_KEYWORD_TEXT_SECTION) {
-        if (ctx->debug_mode) printf("TEXT SECTION %zu:%zu\n", ctx->picoch_ctx.previous_cursor.y + 1, ctx->picoch_ctx.previous_cursor.x + 1);
-        ctx->in_data_section = false; ctx->in_text_section = true;
-        if (!ESASM_tokenize(ctx)) return false;
-        return true;
-    }
-    if (ctx->in_data_section) {}
-    else if (ctx->in_text_section) {
-        if ((ctx->token > ESASM_TOKEN__BEGIN_INSTRUCTION && ctx->token < ESASM_TOKEN__END_INSTRUCTION)) {
-            if (ctx->debug_mode) printf("INSTRUCTION: %s\n", ESASM_token_type_names[ctx->token]);
-            ctx->code_generation_offset += ESASM_instruction_code_generation_sizes[ctx->token] * ESASM_INSTRUCTION_WORDS;
-        }
-        else if (ctx->token == ESASM_TOKEN_LABEL_LOCATION) {
-            if (ctx->debug_mode) printf("LABEL LOCATION: "PICOCH_sv_FMT" %zu\n", PICOCH_sv_ARG(ctx->token_string_view), ctx->binary.count + ctx->code_generation_offset);
-            if (!ESASM_expect_symbol_not_exist(ctx, &ctx->label_table, ctx->token_string_view)) return false;
-            if (!ESASM_symbol_set(ctx, &ctx->label_table, ctx->token_string_view, ctx->binary.count + ctx->code_generation_offset)) return false;
-            size_t temp_symbol_table_get_value = 0;
-            if (PICOCH_symbol_table_get(&ctx->laddress_table, ctx->token_string_view, &temp_symbol_table_get_value)) {
-                if (ctx->debug_mode) printf("UPDATE LADDRESS: "PICOCH_sv_FMT" %zu %zu\n", PICOCH_sv_ARG(ctx->token_string_view), temp_symbol_table_get_value, ctx->binary.count + ctx->code_generation_offset);
-                ctx->binary.words[temp_symbol_table_get_value] = (ES_UWORD)(ctx->binary.count + ctx->code_generation_offset);
-            }
-        }
-    }
-    else { PICOCH_error_printf(&ctx->picoch_ctx, "Expected to be in .data or .text section"); return false; }
-    if (!ESASM_tokenize(ctx)) return false;
-    return true;
-}
-
-static inline ES_UWORD ESASM_resolve_operand(ES_UWORD sel, ES_UWORD operand_a, ES_UWORD operand_b, ES_UWORD operand_c, size_t cisp) {
+static inline ES_UWORD ESASM_resolve_operand(ES_UWORD sel, bool jump, ES_UWORD operand_a, ES_UWORD operand_b, ES_UWORD operand_c, ES_UWORD operand_d, size_t cisp, size_t i, size_t n_instr) {
     switch (sel) {
+    case ESASM_OPERAND_I: return (ES_UWORD)(cisp + (i + 1) * ESASM_INSTRUCTION_WORDS);
+    case ESASM_OPERAND_E: return (ES_UWORD)(cisp + n_instr * ESASM_INSTRUCTION_WORDS);
     case ESASM_OPERAND_A: return operand_a;
     case ESASM_OPERAND_B: return operand_b;
     case ESASM_OPERAND_C: return operand_c;
+    case ESASM_OPERAND_D: return operand_d;
     case ESASM_OPERAND_Z: return ESASM_OPERAND_Z_ADDR;
     case ESASM_OPERAND_M: return ESASM_OPERAND_M_ADDR;
     case ESASM_OPERAND_O: return ESASM_OPERAND_O_ADDR;
@@ -1041,7 +1050,7 @@ static inline ES_UWORD ESASM_resolve_operand(ES_UWORD sel, ES_UWORD operand_a, E
     case ESASM_OPERAND_T: return ESASM_OPERAND_T_ADDR;
     case ESASM_OPERAND_U: return ESASM_OPERAND_U_ADDR;
     case ESASM_OPERAND_N: return ESASM_OPERAND_N_ADDR;
-    default:              return (ES_UWORD)(cisp + sel);
+    default:              return (ES_UWORD)(cisp + (jump ? sel * ESASM_INSTRUCTION_WORDS : sel));
     }
 }
 
@@ -1073,12 +1082,14 @@ static inline bool ESASM_parse_label(ESASM_Context* ctx, ES_UWORD* operand) {
     return true;
 }
 static inline bool ESASM_parse_laddress(ESASM_Context* ctx, ES_UWORD* operand) {
-    size_t value = 0;
+    size_t value = 0, label = 0;
     if (!ESASM_tokenize(ctx)) return false;
     if (!ESASM_expect_token(ctx, ESASM_TOKEN_LABEL_USE)) return false;
     if (!ESASM_expect_symbol_exist(ctx, &ctx->label_table, ctx->token_string_view)) return false;
     if (!ESASM_expect_symbol_exist(ctx, &ctx->laddress_table, ctx->token_string_view)) return false;
+    if (!PICOCH_symbol_table_get(&ctx->label_table, ctx->token_string_view, &label)) return false;
     if (!PICOCH_symbol_table_get(&ctx->laddress_table, ctx->token_string_view, &value)) return false;
+    ctx->binary.words[value] = (ES_UWORD)label;
     *operand = (ES_UWORD)value;
     return true;
 }
@@ -1095,15 +1106,22 @@ static inline bool ESASM_parse_vaddress(ESASM_Context* ctx, ES_UWORD* operand) {
     *operand = (ES_UWORD)value;
     return true;
 }
-static inline bool ESASM_parse_immediate(ESASM_Context* ctx, ES_UWORD* operand) {
+static inline bool ESASM_parse_immediateport(ESASM_Context* ctx, ES_UWORD* operand) {
+    size_t value = 0;
     if (!ESASM_tokenize(ctx)) return false;
-    if (!ESASM_expect_token(ctx, ESASM_TOKEN_NUMBER)) return false;
-    if (!ESASM_expect_number_unsigned(ctx)) return false;
-    *operand = ESASM_word_number(ctx);
+    if (!ESASM_expect_token(ctx, ESASM_TOKEN_NUMBER, ESASM_TOKEN_IDENTIFIER)) return false;
+    if (ctx->token == ESASM_TOKEN_NUMBER) {
+        if (!ESASM_expect_number_unsigned(ctx)) return false;
+        *operand = ESASM_word_number(ctx);
+        return true;
+    }
+    if (!ESASM_expect_symbol_exist(ctx, &ctx->port_table, ctx->token_string_view)) return false;
+    if (!PICOCH_symbol_table_get(&ctx->port_table, ctx->token_string_view, &value)) return false;
+    *operand = (ES_UWORD)value;
     return true;
 }
 
-static inline bool ESASM_third_pass(ESASM_Context* ctx) {
+static inline bool ESASM_second_pass(ESASM_Context* ctx) {
     if (!ESASM_valid_token(ctx)) return false;
     if (ctx->token == ESASM_TOKEN_KEYWORD_DATA_SECTION) {
         if (ctx->debug_mode) printf("DATA SECTION %zu:%zu\n", ctx->picoch_ctx.previous_cursor.y + 1, ctx->picoch_ctx.previous_cursor.x + 1);
@@ -1147,10 +1165,16 @@ static inline bool ESASM_third_pass(ESASM_Context* ctx) {
         if (ctx->debug_mode) printf("INSTRUCTION: %s\n", ESASM_token_type_names[ctx->token]);
         
         ESASM_Token instruction = ctx->token;
-        ES_UWORD operand_a = 0, operand_b = 0, operand_c = 0;
+        ES_UWORD operand_a = 0, operand_b = 0, operand_c = 0, operand_d = 0;
 
         switch (ESASM_instruction_syntax_types[instruction]) {
         case ESASM_INSTRUCTION_SYNTAX_NONE:
+            break;
+        case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_NUMBERVARIABLE_VARIABLE_LABEL:
+            if (!ESASM_parse_numbervariable(ctx, &operand_a)) return false;
+            if (!ESASM_parse_numbervariable(ctx, &operand_b)) return false;
+            if (!ESASM_parse_variable(ctx, &operand_c)) return false;
+            if (!ESASM_parse_label(ctx, &operand_d)) return false;
             break;
         case ESASM_INSTRUCTION_SYNTAX_VARIABLE:
             if (!ESASM_parse_variable(ctx, &operand_a)) return false;
@@ -1166,6 +1190,10 @@ static inline bool ESASM_third_pass(ESASM_Context* ctx) {
             if (!ESASM_parse_variable(ctx, &operand_a)) return false;
             if (!ESASM_parse_label(ctx, &operand_b)) return false;
             break;
+        case ESASM_INSTRUCTION_SYNTAX_LABEL_VARIABLE:
+            if (!ESASM_parse_label(ctx, &operand_a)) return false;
+            if (!ESASM_parse_variable(ctx, &operand_b)) return false;
+            break;
         case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_VARIABLE:
             if (!ESASM_parse_numbervariable(ctx, &operand_a)) return false;
             if (!ESASM_parse_variable(ctx, &operand_b)) return false;
@@ -1178,13 +1206,13 @@ static inline bool ESASM_third_pass(ESASM_Context* ctx) {
             if (!ESASM_parse_vaddress(ctx, &operand_a)) return false;
             if (!ESASM_parse_variable(ctx, &operand_b)) return false;
             break;
-        case ESASM_INSTRUCTION_SYNTAX_IMMEDIATE_VARIABLE:
-            if (!ESASM_parse_immediate(ctx, &operand_a)) return false;
+        case ESASM_INSTRUCTION_SYNTAX_IMMEDIATEPORT_VARIABLE:
+            if (!ESASM_parse_immediateport(ctx, &operand_a)) return false;
             if (!ESASM_parse_variable(ctx, &operand_b)) return false;
             break;
-        case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATE:
+        case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_IMMEDIATEPORT:
             if (!ESASM_parse_numbervariable(ctx, &operand_a)) return false;
-            if (!ESASM_parse_immediate(ctx, &operand_b)) return false;
+            if (!ESASM_parse_immediateport(ctx, &operand_b)) return false;
             break;
         case ESASM_INSTRUCTION_SYNTAX_NUMBERVARIABLE_NUMBERVARIABLE_VARIABLE:
             if (!ESASM_parse_numbervariable(ctx, &operand_a)) return false;
@@ -1210,26 +1238,14 @@ static inline bool ESASM_third_pass(ESASM_Context* ctx) {
             PICOCH_error_printf(&ctx->picoch_ctx, "Syntax: Unknown instruction keyword encountered");
             return false;
         }
-
         size_t cisp = ctx->binary.count;
-        size_t cicp = ctx->binary.count;
         size_t n_instr = ESASM_instruction_code_generation_sizes[instruction];
         for (size_t i = 0; i < n_instr; ++i) {
             ESASM_CodeGeneration cg = ESASM_instruction_code_generation[instruction][i];
-            cicp += ESASM_INSTRUCTION_WORDS;
-            ES_UWORD ga = ESASM_resolve_operand(cg.a, operand_a, operand_b, operand_c, cisp);
-            ES_UWORD gb = ESASM_resolve_operand(cg.b, operand_a, operand_b, operand_c, cisp);
-            ES_UWORD gc = ESASM_resolve_operand(cg.c, operand_a, operand_b, operand_c, cisp);
-            ES_UWORD gd; 
-            switch (cg.d) {
-            case ESASM_OPERAND_I: gd = (ES_UWORD)cicp; break; 
-            case ESASM_OPERAND_E: gd = (ES_UWORD)(cisp + n_instr * ESASM_INSTRUCTION_WORDS); break; 
-            case ESASM_OPERAND_A: gd = operand_a; break;
-            case ESASM_OPERAND_B: gd = operand_b; break;
-            case ESASM_OPERAND_C: gd = operand_c; break;
-            case ESASM_OPERAND_N: gd = ESASM_OPERAND_N_ADDR; break;
-            default: gd = (ES_UWORD)(cisp + cg.d * ESASM_INSTRUCTION_WORDS); break;
-            }
+            ES_UWORD ga = ESASM_resolve_operand(cg.a, false, operand_a, operand_b, operand_c, operand_d, cisp, i, n_instr);
+            ES_UWORD gb = ESASM_resolve_operand(cg.b, false, operand_a, operand_b, operand_c, operand_d, cisp, i, n_instr);
+            ES_UWORD gc = ESASM_resolve_operand(cg.c, false, operand_a, operand_b, operand_c, operand_d, cisp, i, n_instr);
+            ES_UWORD gd = ESASM_resolve_operand(cg.d, true,  operand_a, operand_b, operand_c, operand_d, cisp, i, n_instr);
             if (!ESASM_binary_add_instruction(ctx, ga, gb, gc, gd)) return false;
             if (ctx->debug_mode) printf("CODE GEN: %"ES_UWORD_FMT", %"ES_UWORD_FMT", %"ES_UWORD_FMT", %"ES_UWORD_FMT"\n", ga, gb, gc, gd);
         }
@@ -1267,20 +1283,17 @@ ESASM_DEF bool ESASM_assemble(
     
     if (!ESASM_binary_add_header(&ctx)) { ok = false; goto cleanup; }
 
-    if (ctx.debug_mode) printf("===========FIRST PASS (data section and number collection)===========\n");
+    if (ctx.debug_mode) printf("===========FIRST PASS (data, numbers and labels)===========\n");
     ESASM_reset_scan_position(&ctx);
     if (!ESASM_tokenize(&ctx)) { ok = false; goto cleanup; }
     while (ctx.token != ESASM_TOKEN_EOS) { if (!ESASM_first_pass(&ctx)) { ok = false; goto cleanup; } }
 
-    if (ctx.debug_mode) printf("===========SECOND PASS (label collection)===========\n");
+    for (size_t i = 0; i < ctx.label_table.count; ++i) ctx.label_table.values[i] += ctx.binary.count;
+
+    if (ctx.debug_mode) printf("===========SECOND PASS (syntax check and code gen)===========\n");
     ESASM_reset_scan_position(&ctx);
     if (!ESASM_tokenize(&ctx)) { ok = false; goto cleanup; }
     while (ctx.token != ESASM_TOKEN_EOS) { if (!ESASM_second_pass(&ctx)) { ok = false; goto cleanup; } }
-
-    if (ctx.debug_mode) printf("===========THIRD PASS (syntax check and code gen)===========\n");
-    ESASM_reset_scan_position(&ctx);
-    if (!ESASM_tokenize(&ctx)) { ok = false; goto cleanup; }
-    while (ctx.token != ESASM_TOKEN_EOS) { if (!ESASM_third_pass(&ctx)) { ok = false; goto cleanup; } }
 
     if (ctx.debug_mode) printf("==================================================\n");
     if (ctx.debug_mode) ESASM_print_state(&ctx);
@@ -1290,6 +1303,7 @@ cleanup:
     PICOCH_symbol_table_free(&ctx.label_table);
     PICOCH_symbol_table_free(&ctx.vaddress_table);
     PICOCH_symbol_table_free(&ctx.laddress_table);
+    PICOCH_symbol_table_free(&ctx.port_table);
     if (ok) { *binary = ctx.binary; }
     else ESASM_FREE(ctx.binary.words);
     return ok;
